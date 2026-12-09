@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { GitBranch, BookOpen } from 'lucide-react';
+import { GitBranch, BookOpen, Volume2, VolumeX, Home } from 'lucide-react';
 import Flowchart from '@/components/flowchart/Flowchart';
 import InfoPanel from '@/components/panels/InfoPanel';
 import useGameStore from '@/store/gameStore';
+import { sfx } from '@/lib/sound';
 
 const GameScreen: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'story' | 'map'>('story');
-
   const {
     character,
     nodes,
@@ -15,14 +14,21 @@ const GameScreen: React.FC = () => {
     lifeState,
     currentNodeId,
     visitedNodes,
+    exploredChoices,
+    lastStatDelta,
     isReliveMode,
     gameEnded,
+    soundEnabled,
     makeChoice,
     navigateToNode,
     toggleReliveMode,
+    toggleSound,
+    resetGame,
     getCurrentNode,
     getNextNodes,
   } = useGameStore();
+
+  const [activeTab, setActiveTab] = useState<'story' | 'map'>(() => (isReliveMode ? 'map' : 'story'));
   const [showCausality, setShowCausality] = useState(false);
 
   const currentNode = getCurrentNode();
@@ -31,6 +37,7 @@ const GameScreen: React.FC = () => {
     if (!currentNode) return;
 
     if (isReliveMode) {
+      sfx.relive();
       navigateToNode(nodeId);
       setActiveTab('story');
       return;
@@ -42,26 +49,54 @@ const GameScreen: React.FC = () => {
     // Normal mode - only navigate to next nodes
     const nextNodes = getNextNodes(currentNodeId);
     if (nextNodes.some(n => n.id === nodeId)) {
+      sfx.continue();
       navigateToNode(nodeId);
       setActiveTab('story');
     }
   };
 
   const handleChoice = (choiceId: string) => {
+    const choice = currentNode?.choices?.find((c) => c.id === choiceId);
+    const targetNode = choice ? nodes.find((n) => n.id === choice.nextNodeId) : undefined;
+    if (targetNode?.type === 'end') {
+      sfx.lifeEnd();
+    } else if (targetNode?.type === 'milestone') {
+      sfx.milestone();
+    } else {
+      sfx.choice();
+    }
     makeChoice(choiceId);
   };
 
   const handleNext = () => {
     const nextNodes = getNextNodes(currentNodeId);
     if (nextNodes.length === 1) {
-      navigateToNode(nextNodes[0].id);
+      const next = nextNodes[0];
+      if (next.type === 'end') {
+        sfx.lifeEnd();
+      } else if (next.type === 'milestone') {
+        sfx.milestone();
+      } else {
+        sfx.continue();
+      }
+      navigateToNode(next.id);
     }
   };
 
   const handleRelive = () => {
+    sfx.relive();
     toggleReliveMode();
     setActiveTab('map');
   };
+
+  const untakenBranchCount = nodes.reduce((total, node) => {
+    if (node.type !== 'decision' || !node.choices?.length || !visitedNodes.has(node.id)) {
+      return total;
+    }
+    const tried = new Set(exploredChoices[node.id] ?? []);
+    const remaining = node.choices.filter((c) => !tried.has(c.id)).length;
+    return total + remaining;
+  }, 0);
 
   const tabs = [
     { id: 'story' as const, label: 'Story', icon: BookOpen },
@@ -89,12 +124,17 @@ const GameScreen: React.FC = () => {
                     currentNode={currentNode}
                     causalityState={lifeState}
                     showCausality={showCausality}
-                    onToggleCausality={() => setShowCausality((current) => !current)}
+                    onToggleCausality={() => {
+                      sfx.click();
+                      setShowCausality((current) => !current);
+                    }}
                     onChoice={handleChoice}
                     onNext={handleNext}
                     onRelive={handleRelive}
                     isReliveMode={isReliveMode}
                     gameEnded={gameEnded}
+                    lastStatDelta={lastStatDelta}
+                    triedChoiceIds={currentNode ? (exploredChoices[currentNode.id] ?? []) : []}
                   />
                 </div>
               </motion.div>
@@ -114,6 +154,7 @@ const GameScreen: React.FC = () => {
                     connections={connections}
                     currentNodeId={currentNodeId}
                     visitedNodes={visitedNodes}
+                    exploredChoices={exploredChoices}
                     isReliveMode={isReliveMode}
                     onNodeClick={handleNodeClick}
                   />
@@ -125,26 +166,57 @@ const GameScreen: React.FC = () => {
               <div className="pointer-events-none absolute bottom-16 left-4 hidden text-[10px] uppercase tracking-[0.25em] text-zinc-600 lg:block">
                 <span className="mr-4">Scroll to Zoom</span>
                 <span className="mr-4">Drag to Pan</span>
-                <span>Tap Nodes to Return</span>
+                <span>{isReliveMode ? 'Tap Visited Nodes to Rewind' : 'Tap Next Node to Continue'}</span>
               </div>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-center gap-2 border-t border-white/10 bg-black/40 backdrop-blur-md px-2 py-2">
-            {tabs.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex min-w-0 flex-1 items-center justify-center gap-2 px-3 py-3 text-xs uppercase tracking-[0.25em] transition-all lg:flex-none lg:min-w-[180px] backdrop-blur-sm overflow-hidden relative ${
-                  activeTab === id
-                    ? 'bg-amber-400 text-black shadow-[0_0_15px_rgba(251,191,36,0.3)] font-bold'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </button>
-            ))}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 bg-black/40 backdrop-blur-md px-2 py-2">
+            <button
+              onClick={() => {
+                sfx.click();
+                resetGame();
+              }}
+              title="Return to Title Screen"
+              aria-label="Return to Title Screen"
+              className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+            >
+              <Home className="h-4 w-4" />
+            </button>
+
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+              {tabs.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    sfx.click();
+                    setActiveTab(id);
+                  }}
+                  className={`flex min-w-0 flex-1 items-center justify-center gap-2 px-3 py-2.5 text-xs uppercase tracking-[0.25em] transition-all lg:flex-none lg:min-w-[180px] backdrop-blur-sm overflow-hidden relative ${
+                    activeTab === id
+                      ? 'bg-amber-400 text-black shadow-[0_0_15px_rgba(251,191,36,0.3)] font-bold'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{label}</span>
+                  {id === 'map' && untakenBranchCount > 0 && activeTab !== 'map' && (
+                    <span className="ml-1 rounded-sm bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-amber-300">
+                      +{untakenBranchCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={toggleSound}
+              title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+              aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+              className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
           </div>
         </div>
       </div>

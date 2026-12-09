@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Character, StoryNode } from '@/types/game';
-import { Heart, Coins, Smile, ChevronDown, ChevronUp } from 'lucide-react';
+import type { StatDelta } from '@/store/gameStore';
+import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check } from 'lucide-react';
 import ScenePixelArt from './ScenePixelArt';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
+import { getReplayabilitySnapshot, prettifyTraceToken } from '@/lib/lifeSummary';
 
 interface InfoPanelProps {
   character: Character;
@@ -16,6 +18,8 @@ interface InfoPanelProps {
   onRelive: () => void;
   isReliveMode: boolean;
   gameEnded: boolean;
+  lastStatDelta?: StatDelta | null;
+  triedChoiceIds?: string[];
 }
 
 function lifeStageLabel(age: number, occupation: string): string {
@@ -28,79 +32,66 @@ function lifeStageLabel(age: number, occupation: string): string {
   return 'Finding Their Way';
 }
 
-// Typewriter effect component
-const TypewriterText: React.FC<{ text: string; speed?: number }> = ({ text, speed = 25 }) => {
-  const [displayedText, setDisplayedText] = useState('');
-  const [isComplete, setIsComplete] = useState(false);
+// Typewriter effect component with instant-skip support
+const TypewriterText: React.FC<{
+  text: string;
+  speed?: number;
+  skipped: boolean;
+  onComplete?: () => void;
+}> = ({ text, speed = 22, skipped, onComplete }) => {
+  const [charCount, setCharCount] = useState(0);
 
   useEffect(() => {
-    setDisplayedText('');
-    setIsComplete(false);
+    if (skipped) return;
     let index = 0;
-    
+
     const timer = setInterval(() => {
-      if (index < text.length) {
-        setDisplayedText(text.slice(0, index + 1));
-        index++;
-      } else {
-        setIsComplete(true);
+      index++;
+      if (index >= text.length) {
+        setCharCount(text.length);
         clearInterval(timer);
+        onComplete?.();
+      } else {
+        setCharCount(index);
       }
     }, speed);
 
     return () => clearInterval(timer);
-  }, [text, speed]);
+  }, [text, speed, skipped, onComplete]);
+
+  const isComplete = skipped || charCount >= text.length;
+  const displayedText = isComplete ? text : text.slice(0, charCount);
 
   return (
     <span>
       {displayedText}
-      {!isComplete && <span className="animate-pulse">|</span>}
+      {!isComplete && <span className="animate-pulse text-amber-400">|</span>}
     </span>
   );
 };
 
-const ARC_KEYS = [
-  'educationArc',
-  'careerArc',
-  'relationshipArc',
-  'familyArc',
-  'healthArc',
-  'mobilityArc',
-] as const;
-
-function prettifyTraceToken(value: string): string {
-  return value
-    .replace(/^trait:/, '')
-    .replace(/^city:/, '')
-    .replace(/^dream:/, '')
-    .replace(/^skill:/, '')
-    .replace(/-/g, ' ');
-}
-
-function getCausalitySnapshot(causalityState: unknown) {
-  const state = (causalityState && typeof causalityState === 'object')
-    ? causalityState as Record<string, unknown>
-    : {};
-
-  const arcs = ARC_KEYS
-    .map((key) => state[key])
-    .filter((value): value is string => typeof value === 'string' && value.length > 0)
-    .slice(0, 4);
-
-  const tags = Array.isArray(state.tags)
-    ? state.tags.filter((tag): tag is string => typeof tag === 'string').slice(-6).reverse()
-    : [];
-
-  const queuedConsequences = Array.isArray(state.delayedConsequences)
-    ? state.delayedConsequences.length
-    : 0;
-
-  const resolvedConsequences = Array.isArray(state.resolvedConsequences)
-    ? state.resolvedConsequences.length
-    : 0;
-
-  return { arcs, tags, queuedConsequences, resolvedConsequences };
-}
+const StatDeltaBadge: React.FC<{ value?: number; nodeKey: string }> = ({ value, nodeKey }) => {
+  if (!value) return null;
+  const positive = value > 0;
+  return (
+    <AnimatePresence mode="wait">
+      <motion.span
+        key={`${nodeKey}-${value}`}
+        initial={{ opacity: 0, y: 6, scale: 0.85 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.3 }}
+        className={`ml-1 px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${
+          positive
+            ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-400/40'
+            : 'bg-red-500/20 text-red-300 border border-red-400/40'
+        }`}
+      >
+        {positive ? `+${value}` : value}
+      </motion.span>
+    </AnimatePresence>
+  );
+};
 
 const InfoPanel: React.FC<InfoPanelProps> = ({
   character,
@@ -113,26 +104,117 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   onRelive,
   isReliveMode,
   gameEnded,
+  lastStatDelta,
+  triedChoiceIds = [],
 }) => {
   const [revealedChoiceNodeId, setRevealedChoiceNodeId] = useState<string | null>(null);
   const [mobileChoicesNodeId, setMobileChoicesNodeId] = useState<string | null>(null);
+  const [skippedNodeId, setSkippedNodeId] = useState<string | null>(null);
+  const [typingDoneNodeId, setTypingDoneNodeId] = useState<string | null>(null);
 
   useEffect(() => {
-    // Show choices after a delay if this is a decision node
     if (currentNode?.type === 'decision' && currentNode.choices) {
       const nodeId = currentNode.id;
       const timer = setTimeout(() => {
         setRevealedChoiceNodeId(nodeId);
-      }, 600);
+      }, 450);
       return () => clearTimeout(timer);
     }
   }, [currentNode]);
+
+  const handleTypingComplete = useCallback(() => {
+    if (currentNode) {
+      setTypingDoneNodeId(currentNode.id);
+      if (currentNode.type === 'decision') {
+        setRevealedChoiceNodeId(currentNode.id);
+      }
+    }
+  }, [currentNode]);
+
+  const handleSkipTyping = useCallback(() => {
+    if (!currentNode) return;
+    setSkippedNodeId(currentNode.id);
+    setTypingDoneNodeId(currentNode.id);
+    if (currentNode.type === 'decision') {
+      setRevealedChoiceNodeId(currentNode.id);
+    }
+  }, [currentNode]);
+
+  const handleChoiceClick = useCallback((choiceId: string) => {
+    setMobileChoicesNodeId(null);
+    setRevealedChoiceNodeId(null);
+    onChoice(choiceId);
+  }, [onChoice]);
+
+  const isChoiceLocked = useCallback((choice: NonNullable<StoryNode['choices']>[number]) => {
+    const req = choice.requires;
+    if (!req) return false;
+    return (
+      (req.money !== undefined && character.money < req.money) ||
+      (req.health !== undefined && character.health < req.health) ||
+      (req.happiness !== undefined && character.happiness < req.happiness)
+    );
+  }, [character.health, character.money, character.happiness]);
+
+  // Keyboard shortcuts: Space/Enter to skip typing or continue; 1-4 / A-D to select choices
+  useEffect(() => {
+    if (!currentNode || gameEnded || isReliveMode) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+
+      const isTypingDone = typingDoneNodeId === currentNode.id;
+
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (!isTypingDone) {
+          e.preventDefault();
+          handleSkipTyping();
+          return;
+        }
+        if (currentNode.type !== 'decision') {
+          e.preventDefault();
+          onNext();
+        }
+        return;
+      }
+
+      if (currentNode.type === 'decision' && currentNode.choices && revealedChoiceNodeId === currentNode.id) {
+        const keyLower = e.key.toLowerCase();
+        const numIndex = ['1', '2', '3', '4'].indexOf(keyLower);
+        const letterIndex = ['a', 'b', 'c', 'd'].indexOf(keyLower);
+        const idx = numIndex >= 0 ? numIndex : letterIndex;
+        if (idx >= 0 && idx < currentNode.choices.length) {
+          const picked = currentNode.choices[idx];
+          if (!isChoiceLocked(picked)) {
+            e.preventDefault();
+            handleChoiceClick(picked.id);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    currentNode,
+    gameEnded,
+    isReliveMode,
+    typingDoneNodeId,
+    revealedChoiceNodeId,
+    handleSkipTyping,
+    handleChoiceClick,
+    isChoiceLocked,
+    onNext,
+  ]);
 
   const renderHearts = () => {
     return Array(5).fill(0).map((_, i) => (
       <Heart
         key={i}
-        className={`w-4 h-4 ${
+        className={`w-4 h-4 transition-colors duration-300 ${
           i < character.health 
             ? 'text-red-400 fill-red-400' 
             : 'text-zinc-700'
@@ -145,7 +227,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     return Array(5).fill(0).map((_, i) => (
       <Coins
         key={i}
-        className={`w-4 h-4 ${
+        className={`w-4 h-4 transition-colors duration-300 ${
           i < character.money 
             ? 'text-yellow-400' 
             : 'text-zinc-700'
@@ -158,19 +240,13 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     return Array(5).fill(0).map((_, i) => (
       <Smile
         key={i}
-        className={`w-4 h-4 ${
+        className={`w-4 h-4 transition-colors duration-300 ${
           i < character.happiness 
             ? 'text-amber-400' 
             : 'text-zinc-700'
         }`}
       />
     ));
-  };
-
-  const handleChoiceClick = (choiceId: string) => {
-    setMobileChoicesNodeId(null);
-    setRevealedChoiceNodeId(null);
-    onChoice(choiceId);
   };
 
   if (!currentNode) {
@@ -191,31 +267,30 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     tags,
     queuedConsequences,
     resolvedConsequences,
-  } = getCausalitySnapshot(causalityState);
+  } = getReplayabilitySnapshot(causalityState);
   const tracePill = arcs[0] ?? tags[0] ?? currentNode.category;
   const isMobileChoicesOpen = mobileChoicesNodeId === currentNode.id;
   const sceneHeight = isDecisionNode
     ? 'clamp(72px, 12vh, 120px)'
     : 'clamp(96px, 16vh, 168px)';
+  const activeDelta = lastStatDelta && lastStatDelta.nodeId === currentNode.id ? lastStatDelta : null;
+  const triedSet = new Set(triedChoiceIds);
 
   const renderedChoices = showChoices && currentNode.choices
     ? currentNode.choices.map((choice, index) => {
         const req = choice.requires;
-        const locked = req && (
-          (req.money !== undefined && character.money < req.money) ||
-          (req.health !== undefined && character.health < req.health) ||
-          (req.happiness !== undefined && character.happiness < req.happiness)
-        );
-        const lockReason = locked
-          ? `Requires ${req!.money !== undefined && character.money < req!.money ? `Wealth ${req!.money}+` : req!.health !== undefined && character.health < req!.health ? `Health ${req!.health}+` : `Happiness ${req!.happiness}+`}`
+        const locked = isChoiceLocked(choice);
+        const lockReason = locked && req
+          ? `Requires ${req.money !== undefined && character.money < req.money ? `Wealth ${req.money}+` : req.health !== undefined && character.health < req.health ? `Health ${req.health}+` : `Happiness ${req.happiness}+`}`
           : null;
+        const wasTried = triedSet.has(choice.id);
 
         return (
           <motion.button
             key={choice.id}
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.22 + index * 0.05 }}
+            transition={{ delay: 0.14 + index * 0.05 }}
             onClick={() => !locked && handleChoiceClick(choice.id)}
             disabled={!!locked}
             className={`choice-button text-left ${locked ? 'cursor-not-allowed opacity-40' : ''}`}
@@ -225,8 +300,16 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 {String.fromCharCode(65 + index)}.
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-base font-medium leading-tight text-white">
-                  {choice.text}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-base font-medium leading-tight text-white">
+                    {choice.text}
+                  </div>
+                  {wasTried && (
+                    <span className="inline-flex shrink-0 items-center gap-1 border border-cyan-400/35 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
+                      <Check className="h-2.5 w-2.5" />
+                      Tried
+                    </span>
+                  )}
                 </div>
                 {choice.description && (
                   <div className="mt-1 text-[11px] leading-5 text-zinc-500 sm:text-xs">
@@ -304,19 +387,22 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           </div>
         </div>
 
-        {/* Stats */}
+        {/* Stats with animated deltas */}
         <div className="mt-2 flex flex-wrap gap-3">
           <div className="flex items-center gap-1">
             <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Health</span>
             {renderHearts()}
+            <StatDeltaBadge value={activeDelta?.health} nodeKey={`h-${currentNode.id}`} />
           </div>
           <div className="flex items-center gap-1">
             <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Wealth</span>
             {renderMoney()}
+            <StatDeltaBadge value={activeDelta?.money} nodeKey={`m-${currentNode.id}`} />
           </div>
           <div className="flex items-center gap-1">
             <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Happy</span>
             {renderHappiness()}
+            <StatDeltaBadge value={activeDelta?.happiness} nodeKey={`hp-${currentNode.id}`} />
           </div>
         </div>
 
@@ -370,7 +456,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             {tags.length > 1 ? ` and ${prettifyTraceToken(tags[1])}` : ''}.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {arcs.map((arc) => (
+            {arcs.slice(0, 4).map((arc) => (
               <span
                 key={arc}
                 className="border border-amber-400/40 bg-amber-400/10 shadow-[0_0_10px_rgba(251,191,36,0.15)] px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-amber-200"
@@ -401,7 +487,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
       <div className="flex-1 min-h-0 flex flex-col">
         {isDecisionNode ? (
           <div className="mt-1 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden lg:grid lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:gap-4">
-            <div className="min-h-0 overflow-y-auto border border-white/10 bg-black/40 backdrop-blur-md px-3 py-3 lg:px-4 shadow-[inset_0_0_20px_rgba(0,0,0,0.5)]">
+            <div
+              onClick={handleSkipTyping}
+              title="Click to reveal full text"
+              className="min-h-0 overflow-y-auto border border-white/10 bg-black/40 backdrop-blur-md px-3 py-3 lg:px-4 shadow-[inset_0_0_20px_rgba(0,0,0,0.5)] cursor-pointer"
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentNode.id}
@@ -416,7 +506,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     </h3>
                   )}
                   <p className="text-[14px] leading-[1.7] text-zinc-200 md:text-[15px]">
-                    <TypewriterText text={currentNode.description} />
+                    <TypewriterText
+                      key={currentNode.id}
+                      text={currentNode.description}
+                      skipped={skippedNodeId === currentNode.id}
+                      onComplete={handleTypingComplete}
+                    />
                   </p>
                 </motion.div>
               </AnimatePresence>
@@ -437,7 +532,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.18 }}
+                transition={{ delay: 0.12 }}
                 className="hidden min-h-0 overflow-y-auto border border-white/10 bg-black/40 backdrop-blur-md shadow-[inset_0_0_20px_rgba(0,0,0,0.5)] px-2 py-2 sm:px-3 lg:block"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -445,7 +540,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     Choose your path
                   </p>
                   <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">
-                    {choiceCount} options
+                    Keys A–{String.fromCharCode(64 + choiceCount)} · {choiceCount} options
                   </p>
                 </div>
                 <div className="space-y-2.5">
@@ -476,7 +571,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             </Drawer>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div
+            onClick={handleSkipTyping}
+            title="Click to reveal full text"
+            className="min-h-0 flex-1 overflow-y-auto pr-1 cursor-pointer"
+          >
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentNode.id}
@@ -491,7 +590,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   </h3>
                 )}
                 <p className="text-[15px] leading-[1.7] text-zinc-200 md:text-base">
-                  <TypewriterText text={currentNode.description} />
+                  <TypewriterText
+                    key={currentNode.id}
+                    text={currentNode.description}
+                    skipped={skippedNodeId === currentNode.id}
+                    onComplete={handleTypingComplete}
+                  />
                 </p>
               </motion.div>
             </AnimatePresence>
@@ -503,14 +607,15 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
+            transition={{ delay: 0.3 }}
             className="mt-3 shrink-0"
           >
             <button
               onClick={onNext}
-              className="game-button w-full"
+              className="game-button w-full flex items-center justify-center gap-2"
             >
-              Continue →
+              <span>Continue →</span>
+              <span className="hidden sm:inline text-[10px] text-zinc-500 font-normal">[Space]</span>
             </button>
           </motion.div>
         )}

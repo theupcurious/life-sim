@@ -1,13 +1,21 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Shuffle } from 'lucide-react';
+import { Shuffle, Dices } from 'lucide-react';
 import type { CharacterInput } from '@/types/game';
-import { CITY_OPTIONS } from '@/data/cityProfiles';
+import { CITY_PROFILES, SUPPORTED_CITIES } from '@/data/cityProfiles';
+import CitySkyline from '@/components/panels/CitySkyline';
+import { sfx } from '@/lib/sound';
 
 interface CharacterCreationScreenProps {
   onCreate: (input: CharacterInput) => void;
   onRandom: () => void;
 }
+
+const SAMPLE_NAMES: Record<CharacterInput['gender'], string[]> = {
+  female: ['Hana', 'Maya', 'Lin', 'Elena', 'Sora', 'Mei', 'Chloe', 'Aiko', 'Nadia', 'Claire'],
+  male: ['Kenji', 'Leo', 'Wei', 'Marcus', 'Ren', 'Daniel', 'Mateo', 'Haruto', 'Julian', 'Kai'],
+  nonbinary: ['Sora', 'Quinn', 'River', 'Avery', 'Rowan', 'Sage', 'Mika', 'Jordan', 'Ellis', 'Noa'],
+};
 
 // Traits that cannot coexist — selecting one removes its opposite
 const OPPOSITES: Record<string, string> = {
@@ -52,18 +60,25 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
   });
 
   const handlePersonalityToggle = (trait: string) => {
+    sfx.click();
     setInput(prev => {
       if (prev.personalityTraits.includes(trait)) {
-        // Deselect
         return { ...prev, personalityTraits: prev.personalityTraits.filter(t => t !== trait) };
       }
-      // Remove the opposite if present, then add this trait (cap at 3)
       const opposite = OPPOSITES[trait];
       const without = opposite
         ? prev.personalityTraits.filter(t => t !== opposite)
         : prev.personalityTraits;
       return { ...prev, personalityTraits: [...without, trait].slice(0, 3) };
     });
+  };
+
+  const handleRollName = () => {
+    sfx.click();
+    const pool = SAMPLE_NAMES[input.gender];
+    const filtered = pool.filter((n) => n !== input.name);
+    const picked = filtered[Math.floor(Math.random() * filtered.length)] ?? pool[0];
+    setInput((prev) => ({ ...prev, name: picked }));
   };
 
   const canProceed = () => {
@@ -75,6 +90,8 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
     }
   };
 
+  const selectedCityProfile = CITY_PROFILES[input.birthplace as keyof typeof CITY_PROFILES] ?? CITY_PROFILES.Tokyo;
+
   const renderStep = () => {
     switch (step) {
       case 1:
@@ -83,32 +100,47 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
             initial={{ opacity: 0, x: 50 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -50 }}
-            className="space-y-6"
+            className="space-y-5"
           >
-            <h2 className="text-2xl font-bold text-amber-400 mb-6">Who are you?</h2>
+            <h2 className="text-2xl font-bold text-amber-400">Who are you?</h2>
 
             {/* Name */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-2 uppercase tracking-wider">Name</label>
-              <input
-                type="text"
-                value={input.name}
-                onChange={(e) => setInput(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="Enter a name..."
-                className="w-full bg-black/40 border border-white/20 px-4 py-3 text-white
-                           placeholder-zinc-600 focus:border-amber-400 focus:outline-none focus:shadow-[0_0_15px_rgba(251,191,36,0.2)] transition-all backdrop-blur-sm"
-              />
+              <label className="block text-xs text-zinc-400 mb-2 uppercase tracking-wider">Name</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={input.name}
+                  onChange={(e) => setInput(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="Enter a name..."
+                  className="flex-1 bg-black/40 border border-white/20 px-4 py-2.5 text-white
+                             placeholder-zinc-600 focus:border-amber-400 focus:outline-none focus:shadow-[0_0_15px_rgba(251,191,36,0.2)] transition-all backdrop-blur-sm"
+                />
+                <button
+                  type="button"
+                  onClick={handleRollName}
+                  title="Suggest a random name"
+                  className="inline-flex items-center gap-1.5 border border-white/20 bg-white/5 px-3 py-2.5 text-xs uppercase tracking-wider text-zinc-300 hover:border-amber-400/70 hover:text-amber-300 transition-all"
+                >
+                  <Dices className="h-4 w-4" />
+                  <span className="hidden sm:inline">Roll</span>
+                </button>
+              </div>
             </div>
 
             {/* Gender */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-2 uppercase tracking-wider">Gender</label>
-              <div className="flex gap-3">
+              <label className="block text-xs text-zinc-400 mb-2 uppercase tracking-wider">Gender</label>
+              <div className="flex gap-2.5">
                 {(['female', 'male', 'nonbinary'] as const).map(gender => (
                   <button
                     key={gender}
-                    onClick={() => setInput(prev => ({ ...prev, gender }))}
-                    className={`flex-1 py-3 border uppercase tracking-wider text-sm transition-all
+                    type="button"
+                    onClick={() => {
+                      sfx.click();
+                      setInput(prev => ({ ...prev, gender }));
+                    }}
+                    className={`flex-1 py-2.5 border uppercase tracking-wider text-xs transition-all
                       ${input.gender === gender
                         ? 'border-amber-400 bg-amber-400/20 text-amber-400 shadow-[0_0_15px_rgba(251,191,36,0.2)]'
                         : 'border-white/20 bg-white/5 text-zinc-400 hover:border-amber-400/60 hover:text-white backdrop-blur-sm'}`}
@@ -119,25 +151,81 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
               </div>
             </div>
 
-            {/* Birthplace */}
+            {/* Birthplace — Visual City Cards */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-2 uppercase tracking-wider">Birthplace</label>
-              <select
-                value={input.birthplace}
-                onChange={(e) => setInput(prev => ({ ...prev, birthplace: e.target.value }))}
-                className="w-full bg-black/40 border border-white/20 px-4 py-3 text-white
-                           focus:border-amber-400 focus:outline-none focus:shadow-[0_0_15px_rgba(251,191,36,0.2)] appearance-none cursor-pointer backdrop-blur-sm transition-all"
-              >
-                {CITY_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs text-zinc-400 uppercase tracking-wider">Birthplace</label>
+                <span className="text-[10px] uppercase tracking-[0.18em] text-amber-400">
+                  {selectedCityProfile.city}, {selectedCityProfile.country}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {SUPPORTED_CITIES.map((cityName) => {
+                  const profile = CITY_PROFILES[cityName];
+                  const isSelected = input.birthplace === cityName;
+                  const gradId = `create-sky-${cityName.toLowerCase().replace(/\s+/g, '-')}`;
+
+                  return (
+                    <button
+                      key={cityName}
+                      type="button"
+                      onClick={() => {
+                        sfx.click();
+                        setInput(prev => ({ ...prev, birthplace: cityName }));
+                      }}
+                      className={`group relative overflow-hidden border text-left transition-all ${
+                        isSelected
+                          ? 'border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.25)]'
+                          : 'border-white/15 hover:border-white/40'
+                      }`}
+                    >
+                      <div className="relative h-14 w-full overflow-hidden">
+                        <svg
+                          viewBox="0 0 96 54"
+                          preserveAspectRatio="xMidYMax slice"
+                          className="h-full w-full"
+                        >
+                          <defs>
+                            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={profile.palette.skyTop} />
+                              <stop offset="100%" stopColor={profile.palette.skyBottom} />
+                            </linearGradient>
+                          </defs>
+                          <rect width="96" height="54" fill={`url(#${gradId})`} />
+                          <CitySkyline
+                            city={cityName}
+                            foregroundColor={profile.palette.skylineDark}
+                            backgroundColor={profile.palette.skylineLight}
+                            isNight={false}
+                            maskIdSuffix={`create-${cityName.replace(/\s+/g, '')}`}
+                          />
+                          <rect x="0" y="46" width="96" height="8" fill={profile.palette.skylineDark} />
+                        </svg>
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                        <div className="absolute bottom-1 left-2 right-2 flex items-baseline justify-between">
+                          <span className={`text-xs font-bold tracking-wide ${isSelected ? 'text-amber-300' : 'text-white'}`}>
+                            {cityName}
+                          </span>
+                        </div>
+                      </div>
+                      <div className={`px-2 py-1.5 text-[9px] uppercase tracking-[0.14em] ${
+                        isSelected ? 'bg-amber-400/15 text-amber-200' : 'bg-black/60 text-zinc-500'
+                      }`}>
+                        {profile.gameplay.riskAppetite} · {profile.gameplay.dominantIndustries[0]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-zinc-400 italic">
+                {selectedCityProfile.city}: {selectedCityProfile.regionLine}.
+              </p>
             </div>
 
             {/* Birth Year */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-2 uppercase tracking-wider">
-                Birth Year: {input.birthYear}
+              <label className="block text-xs text-zinc-400 mb-2 uppercase tracking-wider">
+                Birth Year: <span className="text-amber-400 font-bold">{input.birthYear}</span>
               </label>
               <input
                 type="range"
@@ -149,6 +237,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
               />
               <div className="flex justify-between text-xs text-zinc-600 mt-1">
                 <span>1980</span>
+                <span>1995</span>
                 <span>2010</span>
               </div>
             </div>
@@ -182,6 +271,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                 return (
                   <button
                     key={option.id}
+                    type="button"
                     onClick={() => handlePersonalityToggle(option.id)}
                     disabled={isBlocked}
                     className={`p-3 border text-left transition-all relative backdrop-blur-sm ${
@@ -238,7 +328,11 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
               {dreamOptions.map(dream => (
                 <button
                   key={dream.id}
-                  onClick={() => setInput(prev => ({ ...prev, childhoodDream: dream.id }))}
+                  type="button"
+                  onClick={() => {
+                    sfx.click();
+                    setInput(prev => ({ ...prev, childhoodDream: dream.id }));
+                  }}
                   className={`w-full p-3 border text-left transition-all backdrop-blur-sm
                     ${input.childhoodDream === dream.id
                       ? 'border-amber-400 bg-amber-400/20 shadow-[0_0_15px_rgba(251,191,36,0.2)]'
@@ -306,8 +400,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
   return (
     <div className="fixed inset-0 overflow-hidden bg-black px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:p-6">
       {/* Background Mesh */}
-      <div className="absolute inset-0 mesh-bg opacity-40 pointer-events-none">
-      </div>
+      <div className="absolute inset-0 mesh-bg opacity-40 pointer-events-none" />
 
       <motion.div
         initial={{ opacity: 0, y: 30 }}
@@ -315,8 +408,8 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
         className="relative z-10 mx-auto flex h-full w-full max-w-xl flex-col"
       >
         {/* Header */}
-        <div className="shrink-0 text-center mb-5 md:mb-8">
-          <h1 className="text-3xl font-bold tracking-widest mb-2">
+        <div className="shrink-0 text-center mb-4 md:mb-6">
+          <h1 className="text-3xl font-bold tracking-widest mb-1.5">
             <span className="text-white">CREATE </span>
             <span className="text-amber-400">LIFE</span>
           </h1>
@@ -324,7 +417,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="shrink-0 flex gap-2 mb-5 md:mb-8">
+        <div className="shrink-0 flex gap-2 mb-4 md:mb-6">
           {[1, 2, 3, 4].map(s => (
             <div
               key={s}
@@ -334,45 +427,61 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
         </div>
 
         {/* Content */}
-        <div className="min-h-0 flex-1 overflow-y-auto glass-panel p-5 md:p-8">
+        <div className="min-h-0 flex-1 overflow-y-auto glass-panel p-5 md:p-7">
           {renderStep()}
         </div>
 
         {/* Navigation */}
-        <div className="shrink-0 pt-4 md:pt-6">
+        <div className="shrink-0 pt-4 md:pt-5">
           <div className="flex gap-4">
-          {step > 1 && (
-            <button
-              onClick={() => setStep(step - 1)}
-              className="px-6 py-3 border border-white/30 text-white hover:border-white/60 transition-all"
-            >
-              Back
-            </button>
-          )}
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click();
+                  setStep(step - 1);
+                }}
+                className="px-6 py-3 border border-white/30 text-white hover:border-white/60 transition-all"
+              >
+                Back
+              </button>
+            )}
 
-          {step < 4 ? (
-            <button
-              onClick={() => setStep(step + 1)}
-              disabled={!canProceed()}
-              className="flex-1 game-button disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Continue
-            </button>
-          ) : (
-            <button
-              onClick={() => onCreate(input)}
-              className="flex-1 game-button border-amber-400 text-amber-400"
-            >
-              Begin Life Journey
-            </button>
-          )}
+            {step < 4 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.click();
+                  setStep(step + 1);
+                }}
+                disabled={!canProceed()}
+                className="flex-1 game-button disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Continue
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.milestone();
+                  onCreate(input);
+                }}
+                className="flex-1 game-button border-amber-400 text-amber-400"
+              >
+                Begin Life Journey
+              </button>
+            )}
           </div>
 
           {/* Random Character — prominent button */}
           <button
-            onClick={onRandom}
-            className="mt-4 w-full flex items-center justify-center gap-2 py-3 border border-white/20
-                       text-zinc-400 text-sm uppercase tracking-widest
+            type="button"
+            onClick={() => {
+              sfx.milestone();
+              onRandom();
+            }}
+            className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 border border-white/20
+                       text-zinc-400 text-xs uppercase tracking-widest
                        hover:border-amber-400 hover:text-amber-400 transition-all"
           >
             <Shuffle className="w-4 h-4" />

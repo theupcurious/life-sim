@@ -128,6 +128,14 @@ function assertNodeMissing(nodes: StoryNode[], id: string): void {
   assertCondition(!nodes.some((node) => node.id === id), `expected node "${id}" to be absent`);
 }
 
+function assertNoSeniorTitle(occupation: string): void {
+  const seniorTitlePattern = /\b(Director|Head|Executive|Architect|Manager|Lead)\b/i;
+  assertCondition(
+    !seniorTitlePattern.test(occupation),
+    `expected early-career occupation "${occupation}" not to be senior`,
+  );
+}
+
 const tests: TestCase[] = [
   {
     name: 'initial chapter is bounded to opening content',
@@ -241,10 +249,38 @@ const tests: TestCase[] = [
       const careerDecision = nodes.find((node) => node.id === 'career-decision');
       assertCondition(careerDecision?.choices, 'expected a career decision node');
 
-      const occupations = careerDecision.choices.map((choice) => choice.effects.occupation).filter(Boolean);
+      const occupations = careerDecision.choices
+        .map((choice) => choice.effects.occupation)
+        .filter((occupation): occupation is string => Boolean(occupation));
       assertCondition(occupations.length > 0, 'expected career choices to set occupations');
       assertCondition(!occupations.includes('Manager'), 'expected formal occupation to be more specific than Manager');
       assertCondition(!occupations.includes('Professional'), 'expected stable occupation to be more specific than Professional');
+      occupations.forEach(assertNoSeniorTitle);
+    },
+  },
+  {
+    name: 'career occupation titles progress after the early-career decision',
+    run: () => {
+      let character = createCharacter({
+        birthplace: 'Singapore',
+        location: 'Singapore',
+        personality: ['ambitious', 'analytical'],
+        skills: ['technology', 'business'],
+        childhoodDream: 'wealth',
+      });
+
+      let nodes = appendChapter(
+        generateInitialLifeStory(character),
+        character,
+        'education-decision',
+        'choice-university',
+      );
+      ({ nodes, character } = applyChoice(nodes, character, 'career-decision', 'career-climb'));
+      const earlyOccupation = character.occupation;
+      assertNoSeniorTitle(earlyOccupation);
+
+      ({ character } = applyChoice(nodes, character, 'work-life-decision', 'career-climb-wl-push'));
+      assertCondition(character.occupation !== earlyOccupation, 'expected occupation to change by the 30s');
     },
   },
   {

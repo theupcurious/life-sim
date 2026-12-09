@@ -9,6 +9,7 @@ interface FlowchartProps {
   connections: { from: string; to: string }[];
   currentNodeId: string;
   visitedNodes: Set<string>;
+  exploredChoices?: Record<string, string[]>;
   isReliveMode: boolean;
   onNodeClick: (nodeId: string) => void;
 }
@@ -18,6 +19,7 @@ const Flowchart: React.FC<FlowchartProps> = ({
   connections,
   currentNodeId,
   visitedNodes,
+  exploredChoices = {},
   isReliveMode,
   onNodeClick,
 }) => {
@@ -146,8 +148,30 @@ const Flowchart: React.FC<FlowchartProps> = ({
   // Calculate bounds for the flowchart
   const maxY = Math.max(...nodes.map(n => n.position.y), 0) + 200;
 
+  const getUntakenChoicesCount = (node: StoryNode): number => {
+    if (node.type !== 'decision' || !node.choices?.length || !visitedNodes.has(node.id)) {
+      return 0;
+    }
+    const tried = new Set(exploredChoices[node.id] ?? []);
+    return node.choices.filter((c) => !tried.has(c.id)).length;
+  };
+
+  const totalUntakenBranches = nodes.reduce((sum, n) => sum + getUntakenChoicesCount(n), 0);
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-black">
+      {/* Exploration HUD */}
+      <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-1 border border-white/15 bg-black/80 backdrop-blur-md px-3 py-2 text-[10px] uppercase tracking-[0.2em]">
+        <div className="text-zinc-300">
+          Visited <span className="text-amber-400 font-bold">{visitedNodes.size}</span> / {nodes.length}
+        </div>
+        {totalUntakenBranches > 0 && (
+          <div className="text-amber-300/90">
+            {totalUntakenBranches} untaken {totalUntakenBranches === 1 ? 'branch' : 'branches'}
+          </div>
+        )}
+      </div>
+
       {/* Controls */}
       <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
         <button
@@ -217,6 +241,7 @@ const Flowchart: React.FC<FlowchartProps> = ({
               isVisited={visitedNodes.has(node.id)}
               isReachable={isNodeReachable(node.id)}
               isReliveMode={isReliveMode}
+              untakenChoices={getUntakenChoicesCount(node)}
               onClick={() => {
                 if (isReliveMode && visitedNodes.has(node.id)) {
                   onNodeClick(node.id);
@@ -235,10 +260,14 @@ const Flowchart: React.FC<FlowchartProps> = ({
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20
-                     px-6 py-2 border-2 border-amber-400 bg-black/90
-                     text-amber-400 uppercase tracking-widest text-sm"
+                     px-5 py-2 border-2 border-amber-400 bg-black/90 text-center"
         >
-          Where to Relive?
+          <div className="text-amber-400 uppercase tracking-widest text-xs font-bold">
+            Where to Relive?
+          </div>
+          <div className="text-[10px] text-zinc-400 tracking-wide mt-0.5">
+            Tap any visited node to rewind stats &amp; choices
+          </div>
         </motion.div>
       )}
     </div>

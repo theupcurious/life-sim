@@ -7,6 +7,7 @@ interface FlowchartNodeProps {
   isVisited: boolean;
   isReachable: boolean;
   isReliveMode: boolean;
+  untakenChoices?: number;
   onClick: () => void;
 }
 
@@ -16,6 +17,7 @@ const FlowchartNode: React.FC<FlowchartNodeProps> = ({
   isVisited,
   isReachable,
   isReliveMode,
+  untakenChoices = 0,
   onClick,
 }) => {
   const getNodeShape = () => {
@@ -62,9 +64,12 @@ const FlowchartNode: React.FC<FlowchartNodeProps> = ({
         );
         
       case 'event':
+      case 'milestone':
         return (
           <motion.div
-            className={`node-event ${baseClasses} ${activeClasses} ${visitedClasses}`}
+            className={`node-event ${baseClasses} ${activeClasses} ${visitedClasses} ${
+              node.type === 'milestone' ? 'border-amber-400/70 shadow-[0_0_12px_rgba(251,191,36,0.2)]' : ''
+            }`}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.98 }}
             onClick={onClick}
@@ -73,7 +78,7 @@ const FlowchartNode: React.FC<FlowchartNodeProps> = ({
             transition={{ duration: 0.3 }}
           >
             <span className="text-[10px] uppercase tracking-wider text-center">
-              {node.title || 'Event'}
+              {node.title || (node.type === 'milestone' ? 'Milestone' : 'Event')}
             </span>
           </motion.div>
         );
@@ -113,6 +118,16 @@ const FlowchartNode: React.FC<FlowchartNodeProps> = ({
       }}
     >
       {getNodeShape()}
+
+      {/* Untaken choices badge for visited decision nodes */}
+      {untakenChoices > 0 && (
+        <span
+          title={`${untakenChoices} unexplored ${untakenChoices === 1 ? 'choice' : 'choices'}`}
+          className="absolute -top-2 -right-2 z-30 flex h-5 min-w-5 items-center justify-center rounded-full border border-amber-300 bg-black px-1 text-[9px] font-bold text-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.45)]"
+        >
+          +{untakenChoices}
+        </span>
+      )}
       
       {/* Tooltip on hover */}
       {isVisited && (
@@ -122,6 +137,7 @@ const FlowchartNode: React.FC<FlowchartNodeProps> = ({
                      pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity"
         >
           {node.year} - {node.title || node.type}
+          {untakenChoices > 0 ? ` (${untakenChoices} untaken)` : ''}
         </div>
       )}
     </div>

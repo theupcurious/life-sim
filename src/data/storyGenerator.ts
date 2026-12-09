@@ -63,6 +63,7 @@ type CareerTrackId =
   | 'career-creative'
   | 'career-entrepreneur'
   | 'career-global';
+type CareerStage = 'entry' | 'mid';
 type PressureLevel = 'low' | 'medium' | 'high';
 type RuntimeLifeState = Partial<{
   tags: string[];
@@ -390,79 +391,149 @@ function getMidlifeTimeline(character: Character): MidlifeTimeline {
   };
 }
 
-function getFormalOccupation(character: Character, context: ReplayContext): string {
+function getFormalOccupation(character: Character, context: ReplayContext, stage: CareerStage): string {
   if (context.industries.includes('finance')) {
+    if (stage === 'entry') {
+      return character.skills.includes('business') || character.skills.includes('mathematics')
+        ? pick(['Investment Analyst', 'Research Associate', 'Corporate Analyst'])
+        : pick(['Banking Associate', 'Client Associate', 'Operations Analyst']);
+    }
     return character.skills.includes('business') || character.skills.includes('mathematics')
-      ? pick(['Investment Analyst', 'Strategy Lead', 'Portfolio Manager'])
-      : pick(['Banking Associate', 'Deal Advisor', 'Finance Manager']);
+      ? pick(['Portfolio Manager', 'Strategy Lead', 'Investment Manager'])
+      : pick(['Deal Advisor', 'Finance Manager', 'Client Strategy Lead']);
   }
   if (context.industries.includes('technology')) {
+    if (stage === 'entry') {
+      return character.skills.includes('technology') || character.skills.includes('mathematics')
+        ? pick(['Associate Product Manager', 'Junior Systems Analyst', 'Data Analyst'])
+        : pick(['Operations Associate', 'Program Coordinator', 'Project Analyst']);
+    }
     return character.skills.includes('technology') || character.skills.includes('mathematics')
-      ? pick(['Product Manager', 'Systems Architect', 'Data Lead'])
-      : pick(['Operations Director', 'Platform Lead', 'Program Manager']);
+      ? pick(['Product Manager', 'Systems Architect', 'Technical Lead'])
+      : pick(['Platform Lead', 'Program Manager', 'Operations Lead']);
   }
   if (context.industries.includes('public-service') || context.industries.includes('academia')) {
-    return pick(['Policy Advisor', 'Research Fellow', 'Civil Service Officer']);
+    return stage === 'entry'
+      ? pick(['Policy Analyst', 'Research Associate', 'Civil Service Associate'])
+      : pick(['Policy Advisor', 'Research Fellow', 'Civil Service Officer']);
   }
   if (context.industries.includes('media')) {
-    return pick(['Producer', 'Editorial Director', 'Studio Executive']);
+    return stage === 'entry'
+      ? pick(['Assistant Producer', 'Editorial Associate', 'Production Coordinator'])
+      : pick(['Producer', 'Section Editor', 'Studio Producer']);
   }
-  return pick(['Department Lead', 'Operations Head', 'Strategy Manager']);
+  return stage === 'entry'
+    ? pick(['Operations Analyst', 'Strategy Associate', 'Department Coordinator'])
+    : pick(['Department Lead', 'Operations Lead', 'Strategy Manager']);
 }
 
-function getStableOccupation(character: Character, context: ReplayContext): string {
+function getStableOccupation(character: Character, context: ReplayContext, stage: CareerStage): string {
   if (character.personality.includes('empathetic') || character.skills.includes('counseling')) {
-    return pick(['Teacher', 'Counselor', 'Community Health Worker']);
+    return stage === 'entry'
+      ? pick(['Teaching Assistant', 'Youth Counselor', 'Community Support Worker'])
+      : pick(['Teacher', 'Counselor', 'Community Health Worker']);
   }
   if (character.skills.includes('technology') || character.skills.includes('mathematics')) {
-    return pick(['Systems Analyst', 'Urban Planner', 'Infrastructure Engineer']);
+    return stage === 'entry'
+      ? pick(['Systems Analyst', 'Planning Analyst', 'Infrastructure Coordinator'])
+      : pick(['Systems Engineer', 'Urban Planner', 'Infrastructure Engineer']);
   }
   if (character.skills.includes('business')) {
-    return pick(['Operations Specialist', 'Project Coordinator', 'Procurement Lead']);
+    return stage === 'entry'
+      ? pick(['Operations Specialist', 'Project Coordinator', 'Procurement Analyst'])
+      : pick(['Operations Specialist', 'Project Manager', 'Procurement Lead']);
   }
   if (context.industries.includes('public-service')) {
-    return pick(['Case Manager', 'Program Officer', 'Transit Planner']);
+    return stage === 'entry'
+      ? pick(['Case Worker', 'Program Coordinator', 'Transit Planner'])
+      : pick(['Case Manager', 'Program Officer', 'Transit Planner']);
   }
-  return pick(['Administrator', 'Coordinator', 'Trusted Professional']);
+  return stage === 'entry'
+    ? pick(['Administrator', 'Coordinator', 'Office Professional'])
+    : pick(['Administrator', 'Coordinator', 'Trusted Professional']);
 }
 
-function getCreativeOccupation(character: Character): string {
+function getCreativeOccupation(character: Character, stage: CareerStage): string {
   if (character.skills.includes('music')) {
-    return pick(['Music Producer', 'Composer', 'Sound Designer']);
+    return stage === 'entry'
+      ? pick(['Session Musician', 'Junior Composer', 'Sound Assistant'])
+      : pick(['Music Producer', 'Composer', 'Sound Designer']);
   }
   if (character.skills.includes('writing')) {
-    return pick(['Screenwriter', 'Essayist', 'Narrative Designer']);
+    return stage === 'entry'
+      ? pick(['Copywriter', 'Staff Writer', 'Editorial Assistant'])
+      : pick(['Screenwriter', 'Essayist', 'Narrative Designer']);
   }
   if (character.skills.includes('technology')) {
-    return pick(['Game Designer', 'Creative Technologist', 'Interactive Artist']);
+    return stage === 'entry'
+      ? pick(['Game Designer', 'Junior Creative Technologist', 'Interaction Designer'])
+      : pick(['Creative Technologist', 'Interactive Artist', 'Experience Designer']);
   }
-  return pick(['Illustrator', 'Art Director', 'Curator']);
+  return stage === 'entry'
+    ? pick(['Illustrator', 'Design Assistant', 'Gallery Assistant'])
+    : pick(['Illustrator', 'Creative Producer', 'Curator']);
 }
 
-function getEntrepreneurOccupation(character: Character, context: ReplayContext): string {
+function getEntrepreneurOccupation(character: Character, context: ReplayContext, stage: CareerStage): string {
   if (context.industries.includes('technology') || character.skills.includes('technology')) {
-    return pick(['Startup Founder', 'Product Founder', 'Tech Founder']);
+    return stage === 'entry'
+      ? pick(['Indie Builder', 'Startup Operator', 'Product Builder'])
+      : pick(['Startup Founder', 'Product Founder', 'Tech Founder']);
   }
   if (character.skills.includes('art') || character.skills.includes('music') || character.skills.includes('writing')) {
-    return pick(['Studio Founder', 'Creative Agency Owner', 'Label Founder']);
+    return stage === 'entry'
+      ? pick(['Studio Operator', 'Creative Entrepreneur', 'Freelance Producer'])
+      : pick(['Studio Founder', 'Creative Agency Owner', 'Label Founder']);
   }
   if (context.industries.includes('trade-logistics')) {
-    return pick(['Import-Export Founder', 'Logistics Founder', 'Commerce Founder']);
+    return stage === 'entry'
+      ? pick(['Import-Export Operator', 'Logistics Entrepreneur', 'Commerce Builder'])
+      : pick(['Import-Export Founder', 'Logistics Founder', 'Commerce Founder']);
   }
-  return pick(['Business Owner', 'Company Founder', 'Independent Founder']);
+  return stage === 'entry'
+    ? pick(['Small Business Owner', 'Independent Operator', 'Venture Builder'])
+    : pick(['Business Owner', 'Company Founder', 'Independent Founder']);
 }
 
-function getGlobalOccupation(character: Character, context: ReplayContext): string {
+function getGlobalOccupation(character: Character, context: ReplayContext, stage: CareerStage): string {
   if (context.industries.includes('trade-logistics')) {
-    return pick(['Trade Consultant', 'Supply Chain Strategist', 'Regional Logistics Lead']);
+    return stage === 'entry'
+      ? pick(['Trade Coordinator', 'Logistics Coordinator', 'Supply Chain Analyst'])
+      : pick(['Trade Consultant', 'Supply Chain Strategist', 'Regional Logistics Lead']);
   }
   if (context.industries.includes('finance')) {
-    return pick(['Cross-Border Advisor', 'Regional Deal Lead', 'International Partnerships Lead']);
+    return stage === 'entry'
+      ? pick(['Cross-Border Analyst', 'Partnerships Associate', 'Regional Operations Associate'])
+      : pick(['Cross-Border Advisor', 'Regional Partnerships Manager', 'International Partnerships Lead']);
   }
   if (context.industries.includes('media') || character.skills.includes('writing')) {
-    return pick(['Foreign Correspondent', 'Documentary Producer', 'Cultural Liaison']);
+    return stage === 'entry'
+      ? pick(['Field Producer', 'Cultural Researcher', 'Editorial Correspondent'])
+      : pick(['Foreign Correspondent', 'Documentary Producer', 'Cultural Liaison']);
   }
-  return pick(['Global Operator', 'Regional Director', 'International Consultant']);
+  return stage === 'entry'
+    ? pick(['International Coordinator', 'Regional Analyst', 'Global Operations Associate'])
+    : pick(['Global Operator', 'International Consultant', 'Regional Partnerships Manager']);
+}
+
+function getTrackOccupation(
+  character: Character,
+  context: ReplayContext,
+  track: CareerTrackId,
+  stage: CareerStage,
+): string {
+  switch (track) {
+    case 'career-climb':
+      return getFormalOccupation(character, context, stage);
+    case 'career-stable':
+      return getStableOccupation(character, context, stage);
+    case 'career-creative':
+      return getCreativeOccupation(character, stage);
+    case 'career-entrepreneur':
+      return getEntrepreneurOccupation(character, context, stage);
+    case 'career-global':
+      return getGlobalOccupation(character, context, stage);
+  }
 }
 
 function getCareerDecisionNodeId(origin: EducationChoiceId): string {
@@ -1553,11 +1624,11 @@ function generateCareerChoices(
     context.careerBias === 'global' ||
     context.industries.includes('global-business') ||
     context.industries.includes('logistics');
-  const formalOccupation = getFormalOccupation(character, context);
-  const stableOccupation = getStableOccupation(character, context);
-  const creativeOccupation = getCreativeOccupation(character);
-  const entrepreneurOccupation = getEntrepreneurOccupation(character, context);
-  const globalOccupation = getGlobalOccupation(character, context);
+  const formalOccupation = getFormalOccupation(character, context, 'entry');
+  const stableOccupation = getStableOccupation(character, context, 'entry');
+  const creativeOccupation = getCreativeOccupation(character, 'entry');
+  const entrepreneurOccupation = getEntrepreneurOccupation(character, context, 'entry');
+  const globalOccupation = getGlobalOccupation(character, context, 'entry');
 
   const choices: Choice[] = [
     {
@@ -1668,6 +1739,7 @@ function generateCareerChoices(
 
 function generateWorkLifeDecisions(character: Character, profile: CityProfile): StoryNode[] {
   const pr = pronouns(character.gender);
+  const context = buildReplayContext(character, profile);
   const variants: Array<{
     id: string;
     track: CareerTrackId;
@@ -1706,72 +1778,76 @@ function generateWorkLifeDecisions(character: Character, profile: CityProfile): 
     },
   ];
 
-  return variants.map((variant) => ({
-    id: variant.id,
-    type: 'decision',
-    year: character.birthYear + 31,
-    age: 31,
-    title: variant.title,
-    description: variant.description,
-    choices: [
-      {
-        id: `${variant.track}-wl-push`,
-        text: variant.track === 'career-stable' ? 'Accept More Responsibility' : 'Push Harder at Work',
-        description: 'Bet on momentum while the window is open',
-        nextNodeId: getPostCareerNodeId(variant.track),
-        effects: replayEffects(
-          { money: 2, happiness: -1, health: -1 },
-          {
-            delayedConsequences: ['burnout-risk'],
-            tags: ['work-maximalist'],
-          },
-        ),
-      },
-      {
-        id: `${variant.track}-wl-side`,
-        text: variant.track === 'career-global' ? 'Build a Home Base Project' : 'Launch a Side Project',
-        description: 'Channel ambition into something personal and risky',
-        nextNodeId: getPostCareerNodeId(variant.track),
-        effects: replayEffects(
-          { money: 0, happiness: 2 },
-          {
-            delayedConsequences: ['second-act-seed'],
-            tags: ['self-directed'],
-          },
-        ),
-      },
-      {
-        id: `${variant.track}-wl-health`,
-        text: 'Prioritize Health & Rest',
-        description: 'Invest in the body and mind before the next chapter',
-        nextNodeId: getPostCareerNodeId(variant.track),
-        effects: replayEffects(
-          { health: 2, happiness: 1, money: 0 },
-          {
-            healthArc: 'disciplined',
-            delayedConsequences: ['recovery-dividend'],
-          },
-        ),
-      },
-      {
-        id: `${variant.track}-wl-community`,
-        text: variant.track === 'career-global' ? 'Deepen Local Roots' : 'Deepen Friendships',
-        description: 'Build the social roots that sustain everything else',
-        nextNodeId: getPostCareerNodeId(variant.track),
-        effects: replayEffects(
-          { happiness: 2 },
-          {
-            relationshipArc: 'chosen-family',
-            delayedConsequences: ['community-safety-net'],
-          },
-        ),
-      },
-    ],
-    imagePrompt: `pixel art early 30s crossroads scene in ${profile.city}`,
-    position: { x: 0, y: 0 },
-    visited: false,
-    category: 'career',
-  }));
+  return variants.map((variant) => {
+    const midCareerOccupation = getTrackOccupation(character, context, variant.track, 'mid');
+
+    return {
+      id: variant.id,
+      type: 'decision',
+      year: character.birthYear + 31,
+      age: 31,
+      title: variant.title,
+      description: variant.description,
+      choices: [
+        {
+          id: `${variant.track}-wl-push`,
+          text: variant.track === 'career-stable' ? 'Accept More Responsibility' : 'Push Harder at Work',
+          description: 'Bet on momentum while the window is open',
+          nextNodeId: getPostCareerNodeId(variant.track),
+          effects: replayEffects(
+            { money: 2, happiness: -1, health: -1, occupation: midCareerOccupation },
+            {
+              delayedConsequences: ['burnout-risk'],
+              tags: ['work-maximalist'],
+            },
+          ),
+        },
+        {
+          id: `${variant.track}-wl-side`,
+          text: variant.track === 'career-global' ? 'Build a Home Base Project' : 'Launch a Side Project',
+          description: 'Channel ambition into something personal and risky',
+          nextNodeId: getPostCareerNodeId(variant.track),
+          effects: replayEffects(
+            { money: 0, happiness: 2, occupation: midCareerOccupation },
+            {
+              delayedConsequences: ['second-act-seed'],
+              tags: ['self-directed'],
+            },
+          ),
+        },
+        {
+          id: `${variant.track}-wl-health`,
+          text: 'Prioritize Health & Rest',
+          description: 'Invest in the body and mind before the next chapter',
+          nextNodeId: getPostCareerNodeId(variant.track),
+          effects: replayEffects(
+            { health: 2, happiness: 1, money: 0, occupation: midCareerOccupation },
+            {
+              healthArc: 'disciplined',
+              delayedConsequences: ['recovery-dividend'],
+            },
+          ),
+        },
+        {
+          id: `${variant.track}-wl-community`,
+          text: variant.track === 'career-global' ? 'Deepen Local Roots' : 'Deepen Friendships',
+          description: 'Build the social roots that sustain everything else',
+          nextNodeId: getPostCareerNodeId(variant.track),
+          effects: replayEffects(
+            { happiness: 2, occupation: midCareerOccupation },
+            {
+              relationshipArc: 'chosen-family',
+              delayedConsequences: ['community-safety-net'],
+            },
+          ),
+        },
+      ],
+      imagePrompt: `pixel art early 30s crossroads scene in ${profile.city}`,
+      position: { x: 0, y: 0 },
+      visited: false,
+      category: 'career',
+    };
+  });
 }
 
 /**

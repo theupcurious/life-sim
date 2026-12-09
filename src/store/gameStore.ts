@@ -2,6 +2,46 @@ import { create } from 'zustand';
 import type { StoryNode, GameState, Character, CharacterInput, GameView } from '@/types/game';
 import * as storyGenerator from '@/data/storyGenerator';
 import { getCityGameplayProfile } from '@/data/cityProfiles';
+import { generateLifeSummary, getLifeEpithet, getReplayabilitySnapshot } from '@/lib/lifeSummary';
+import { setSoundEnabled } from '@/lib/sound';
+
+const ACTIVE_RUN_STORAGE_KEY = 'if-lifesim-active-run-v1';
+const ARCHIVE_STORAGE_KEY = 'if-lifesim-archive-v1';
+const SOUND_STORAGE_KEY = 'if-lifesim-sound-v1';
+
+export type StatDelta = {
+  health?: number;
+  money?: number;
+  happiness?: number;
+  nodeId: string;
+};
+
+export type NodeSnapshot = {
+  character: Character;
+  lifeState: GameLifeState;
+};
+
+export type ArchivedLife = {
+  id: string;
+  completedAt: string;
+  name: string;
+  gender: Character['gender'];
+  birthplace: string;
+  location: string;
+  birthYear: number;
+  age: number;
+  occupation: string;
+  health: number;
+  money: number;
+  happiness: number;
+  lifeQuality: number;
+  epithet: string;
+  arcs: string[];
+  summary: string;
+  visitedCount: number;
+  totalNodes: number;
+  isAlternateTimeline?: boolean;
+};
 
 type LocalLifeArc =
   | 'elite-academic'
@@ -71,7 +111,17 @@ type ChoiceEffectExtension = {
   values?: string[];
   unlockedChapterPools?: string[];
   blockedChapterPools?: string[];
-  lifeState?: Partial<LocalLifeState>;
+  lifeState?: Partial<LocalLifeState> & {
+    cityOverride?: string;
+    addTags?: string[];
+    removeTags?: string[];
+    addValues?: string[];
+    removeValues?: string[];
+    addConsequences?: Array<string | Partial<LocalDelayedConsequence>>;
+    resolveConsequences?: string[];
+    unlockChapterPools?: string[];
+    blockChapterPools?: string[];
+  };
   arcs?: Partial<Pick<LocalLifeState, 'educationArc' | 'careerArc' | 'relationshipArc' | 'familyArc' | 'healthArc' | 'mobilityArc'>>;
   addTags?: string[];
   removeTags?: string[];
@@ -116,15 +166,26 @@ interface GameStore extends GameState {
   nodes: StoryNode[];
   connections: { from: string; to: string }[];
   lifeState: GameLifeState;
+  runId: string;
+  nodeSnapshots: Record<string, NodeSnapshot>;
+  exploredChoices: Record<string, string[]>;
+  lastStatDelta: StatDelta | null;
+  hasSavedRun: boolean;
+  archivedLives: ArchivedLife[];
+  soundEnabled: boolean;
   
   // Actions
   startGame: () => void;
   createCharacter: (input: CharacterInput) => void;
   createRandomCharacter: () => void;
+  resumeSavedGame: () => void;
   makeChoice: (choiceId: string) => void;
   navigateToNode: (nodeId: string) => void;
   toggleReliveMode: () => void;
   enterReliveMode: () => void;
+  toggleSound: () => void;
+  deleteArchivedLife: (id: string) => void;
+  clearArchive: () => void;
   resetGame: () => void;
   getCurrentNode: () => StoryNode | undefined;
   getNodeById: (id: string) => StoryNode | undefined;
@@ -316,7 +377,56 @@ const updateLifeStateFromChoice = (
   }
 
   if (effects.lifeState) {
-    Object.assign(nextLifeState, effects.lifeState);
+    const ls = effects.lifeState;
+    if (ls.cityOverride) nextLifeState.city = ls.cityOverride;
+    if (ls.city) nextLifeState.city = ls.city;
+    if (ls.educationArc) nextLifeState.educationArc = ls.educationArc;
+    if (ls.careerArc) nextLifeState.careerArc = ls.careerArc;
+    if (ls.relationshipArc) nextLifeState.relationshipArc = ls.relationshipArc;
+    if (ls.familyArc) nextLifeState.familyArc = ls.familyArc;
+    if (ls.healthArc) nextLifeState.healthArc = ls.healthArc;
+    if (ls.mobilityArc) nextLifeState.mobilityArc = ls.mobilityArc;
+    if (ls.addTags?.length) {
+      nextLifeState.tags = uniqueStrings([...nextLifeState.tags, ...ls.addTags]);
+    }
+    if (ls.removeTags?.length) {
+      const removed = new Set(ls.removeTags);
+      nextLifeState.tags = nextLifeState.tags.filter((tag) => !removed.has(tag));
+    }
+    if (ls.addValues?.length) {
+      nextLifeState.values = uniqueStrings([...nextLifeState.values, ...ls.addValues]);
+    }
+    if (ls.removeValues?.length) {
+      const removed = new Set(ls.removeValues);
+      nextLifeState.values = nextLifeState.values.filter((value) => !removed.has(value));
+    }
+    if (ls.unlockChapterPools?.length) {
+      nextLifeState.unlockedChapterPools = uniqueStrings([
+        ...nextLifeState.unlockedChapterPools,
+        ...ls.unlockChapterPools,
+      ]);
+    }
+    if (ls.blockChapterPools?.length) {
+      nextLifeState.blockedChapterPools = uniqueStrings([
+        ...nextLifeState.blockedChapterPools,
+        ...ls.blockChapterPools,
+      ]);
+    }
+    if (ls.addConsequences?.length) {
+      nextLifeState.delayedConsequences = [
+        ...nextLifeState.delayedConsequences,
+        ...ls.addConsequences.map((item) => toQueuedConsequence(item, currentNodeId, choiceId, currentAge)),
+      ];
+    }
+    if (ls.resolveConsequences?.length) {
+      const resolvedIds = new Set(ls.resolveConsequences);
+      const resolvedNow = nextLifeState.delayedConsequences
+        .filter((consequence) => resolvedIds.has(consequence.id))
+        .map((consequence) => ({ ...consequence, status: 'resolved' as const, resolveAtAge: nextAge }));
+      nextLifeState.resolvedConsequences = [...nextLifeState.resolvedConsequences, ...resolvedNow];
+      nextLifeState.delayedConsequences = nextLifeState.delayedConsequences
+        .filter((consequence) => !resolvedIds.has(consequence.id));
+    }
   }
   if (effects.arcs) {
     Object.assign(nextLifeState, effects.arcs);
@@ -508,6 +618,147 @@ const appendGeneratedChapter = (
   };
 };
 
+const cloneCharacter = (character: Character): Character => ({
+  ...character,
+  personality: [...character.personality],
+  skills: [...character.skills],
+});
+
+const cloneLifeState = (lifeState: GameLifeState): GameLifeState => {
+  const current = lifeState as LocalLifeState;
+  return {
+    ...current,
+    values: [...current.values],
+    tags: [...current.tags],
+    delayedConsequences: current.delayedConsequences.map((c) => ({ ...c, tags: [...c.tags] })),
+    resolvedConsequences: current.resolvedConsequences.map((c) => ({ ...c, tags: [...c.tags] })),
+    unlockedChapterPools: [...current.unlockedChapterPools],
+    blockedChapterPools: [...current.blockedChapterPools],
+    choiceHistory: [...current.choiceHistory],
+  } as GameLifeState;
+};
+
+const createSnapshot = (character: Character, lifeState: GameLifeState): NodeSnapshot => ({
+  character: cloneCharacter(character),
+  lifeState: cloneLifeState(lifeState),
+});
+
+const createRunId = () => `life-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+type PersistedActiveRun = {
+  runId: string;
+  character: Character;
+  lifeState: GameLifeState;
+  nodes: StoryNode[];
+  connections: { from: string; to: string }[];
+  currentNodeId: string;
+  visitedNodes: string[];
+  madeDecisions: [string, string][];
+  nodeSnapshots: Record<string, NodeSnapshot>;
+  exploredChoices: Record<string, string[]>;
+};
+
+const readSoundPreference = (): boolean => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    if (raw === null) return true;
+    return raw === 'true';
+  } catch {
+    return true;
+  }
+};
+
+const readSavedRun = (): PersistedActiveRun | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_RUN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedActiveRun;
+    if (!parsed?.character?.name || !Array.isArray(parsed.nodes) || parsed.nodes.length === 0) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const saveActiveRun = (run: PersistedActiveRun | null) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!run) {
+      window.localStorage.removeItem(ACTIVE_RUN_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(run));
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+};
+
+const readArchive = (): ArchivedLife[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(ARCHIVE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveArchive = (archive: ArchivedLife[]) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(archive.slice(0, 30)));
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const buildArchivedLife = (
+  runId: string,
+  character: Character,
+  lifeState: GameLifeState,
+  nodes: StoryNode[],
+  visitedNodes: Set<string>,
+  existingArchive: ArchivedLife[],
+): ArchivedLife => {
+  const visitedNodeList = nodes.filter((n) => visitedNodes.has(n.id));
+  const lifeQuality = Math.round(((character.health + character.money + character.happiness) / 3) * 20);
+  const snapshot = getReplayabilitySnapshot(lifeState);
+  const summary = generateLifeSummary(character, visitedNodeList, lifeQuality, lifeState);
+  const epithet = getLifeEpithet(character, lifeState, lifeQuality);
+  const isAlternateTimeline = existingArchive.some((item) => item.id.startsWith(`${runId}:`));
+
+  return {
+    id: `${runId}:${Date.now()}`,
+    completedAt: new Date().toISOString(),
+    name: character.name,
+    gender: character.gender,
+    birthplace: character.birthplace,
+    location: character.location,
+    birthYear: character.birthYear,
+    age: character.age,
+    occupation: character.occupation,
+    health: character.health,
+    money: character.money,
+    happiness: character.happiness,
+    lifeQuality,
+    epithet,
+    arcs: snapshot.arcs.slice(0, 4),
+    summary,
+    visitedCount: visitedNodes.size,
+    totalNodes: nodes.length,
+    isAlternateTimeline,
+  };
+};
+
+const initialSoundEnabled = readSoundPreference();
+setSoundEnabled(initialSoundEnabled);
+
 const useGameStore = create<GameStore>((set, get) => ({
   // Initial state
   character: {
@@ -547,6 +798,13 @@ const useGameStore = create<GameStore>((set, get) => ({
   currentView: 'title',
   nodes: [],
   connections: [],
+  runId: '',
+  nodeSnapshots: {},
+  exploredChoices: {},
+  lastStatDelta: null,
+  hasSavedRun: readSavedRun() !== null,
+  archivedLives: readArchive(),
+  soundEnabled: initialSoundEnabled,
 
   // Start a new game - go to character creation
   startGame: () => {
@@ -567,8 +825,27 @@ const useGameStore = create<GameStore>((set, get) => ({
       ...n,
       visited: n.id === 'start',
     }));
+    const runId = createRunId();
+    const nodeSnapshots: Record<string, NodeSnapshot> = {
+      start: createSnapshot(character, lifeState),
+    };
+    const exploredChoices: Record<string, string[]> = {};
+
+    saveActiveRun({
+      runId,
+      character,
+      lifeState,
+      nodes: nodesWithVisited,
+      connections,
+      currentNodeId: 'start',
+      visitedNodes: Array.from(visitedNodes),
+      madeDecisions: [],
+      nodeSnapshots,
+      exploredChoices,
+    });
 
     set({
+      runId,
       character,
       nodes: nodesWithVisited,
       connections,
@@ -576,6 +853,10 @@ const useGameStore = create<GameStore>((set, get) => ({
       visitedNodes,
       madeDecisions: new Map(),
       lifeState,
+      nodeSnapshots,
+      exploredChoices,
+      lastStatDelta: null,
+      hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
       gameEnded: false,
@@ -594,8 +875,27 @@ const useGameStore = create<GameStore>((set, get) => ({
       ...n,
       visited: n.id === 'start',
     }));
+    const runId = createRunId();
+    const nodeSnapshots: Record<string, NodeSnapshot> = {
+      start: createSnapshot(character, lifeState),
+    };
+    const exploredChoices: Record<string, string[]> = {};
+
+    saveActiveRun({
+      runId,
+      character,
+      lifeState,
+      nodes: nodesWithVisited,
+      connections,
+      currentNodeId: 'start',
+      visitedNodes: Array.from(visitedNodes),
+      madeDecisions: [],
+      nodeSnapshots,
+      exploredChoices,
+    });
 
     set({
+      runId,
       character,
       nodes: nodesWithVisited,
       connections,
@@ -603,6 +903,37 @@ const useGameStore = create<GameStore>((set, get) => ({
       visitedNodes,
       madeDecisions: new Map(),
       lifeState,
+      nodeSnapshots,
+      exploredChoices,
+      lastStatDelta: null,
+      hasSavedRun: true,
+      isReliveMode: false,
+      gameStarted: true,
+      gameEnded: false,
+      currentView: 'game',
+    });
+  },
+
+  // Resume saved in-progress life from localStorage
+  resumeSavedGame: () => {
+    const saved = readSavedRun();
+    if (!saved) {
+      set({ hasSavedRun: false });
+      return;
+    }
+
+    set({
+      runId: saved.runId || createRunId(),
+      character: saved.character,
+      lifeState: saved.lifeState,
+      nodes: saved.nodes,
+      connections: saved.connections,
+      currentNodeId: saved.currentNodeId,
+      visitedNodes: new Set(saved.visitedNodes),
+      madeDecisions: new Map(saved.madeDecisions),
+      nodeSnapshots: saved.nodeSnapshots ?? {},
+      exploredChoices: saved.exploredChoices ?? {},
+      lastStatDelta: null,
       isReliveMode: false,
       gameStarted: true,
       gameEnded: false,
@@ -620,7 +951,7 @@ const useGameStore = create<GameStore>((set, get) => ({
     if (!choice) return;
 
     // Update character based on choice effects
-    const newCharacter = { ...state.character };
+    const newCharacter = cloneCharacter(state.character);
     if (choice.effects.health !== undefined) {
       newCharacter.health = clampStat(newCharacter.health + choice.effects.health);
     }
@@ -636,6 +967,10 @@ const useGameStore = create<GameStore>((set, get) => ({
     if (choice.effects.location) {
       newCharacter.location = choice.effects.location;
     }
+
+    const healthDelta = newCharacter.health - state.character.health;
+    const moneyDelta = newCharacter.money - state.character.money;
+    const happinessDelta = newCharacter.happiness - state.character.happiness;
 
     const prefetchedNodes = maybeGenerateNextChapter({
       character: state.character,
@@ -666,6 +1001,12 @@ const useGameStore = create<GameStore>((set, get) => ({
     const newDecisions = new Map(state.madeDecisions);
     newDecisions.set(currentNode.id, choiceId);
 
+    const prevExplored = state.exploredChoices[currentNode.id] ?? [];
+    const newExploredChoices: Record<string, string[]> = {
+      ...state.exploredChoices,
+      [currentNode.id]: uniqueStrings([...prevExplored, choiceId]),
+    };
+
     // Mark next node as visited
     const newVisitedNodes = new Set(state.visitedNodes);
     newVisitedNodes.add(choice.nextNodeId);
@@ -686,8 +1027,51 @@ const useGameStore = create<GameStore>((set, get) => ({
     });
     const appendedGraph = appendGeneratedChapter(visitedGraphNodes, appendedNodes);
 
+    const newNodeSnapshots: Record<string, NodeSnapshot> = {
+      ...state.nodeSnapshots,
+      [currentNode.id]: state.nodeSnapshots[currentNode.id] ?? createSnapshot(state.character, state.lifeState),
+      [choice.nextNodeId]: createSnapshot(newCharacter, newLifeState),
+    };
+
+    const lastStatDelta: StatDelta | null =
+      healthDelta !== 0 || moneyDelta !== 0 || happinessDelta !== 0
+        ? {
+            health: healthDelta || undefined,
+            money: moneyDelta || undefined,
+            happiness: happinessDelta || undefined,
+            nodeId: choice.nextNodeId,
+          }
+        : null;
+
     // Check if game ended
     const isEnd = nextNode.type === 'end';
+    let archivedLives = state.archivedLives;
+    if (isEnd) {
+      const archived = buildArchivedLife(
+        state.runId || createRunId(),
+        newCharacter,
+        newLifeState,
+        appendedGraph.nodes,
+        newVisitedNodes,
+        state.archivedLives,
+      );
+      archivedLives = [archived, ...state.archivedLives].slice(0, 30);
+      saveArchive(archivedLives);
+      saveActiveRun(null);
+    } else {
+      saveActiveRun({
+        runId: state.runId || createRunId(),
+        character: newCharacter,
+        lifeState: newLifeState,
+        nodes: appendedGraph.nodes,
+        connections: appendedGraph.connections,
+        currentNodeId: choice.nextNodeId,
+        visitedNodes: Array.from(newVisitedNodes),
+        madeDecisions: Array.from(newDecisions.entries()),
+        nodeSnapshots: newNodeSnapshots,
+        exploredChoices: newExploredChoices,
+      });
+    }
 
     set({
       character: newCharacter,
@@ -697,12 +1081,17 @@ const useGameStore = create<GameStore>((set, get) => ({
       lifeState: newLifeState,
       nodes: appendedGraph.nodes,
       connections: appendedGraph.connections,
+      nodeSnapshots: newNodeSnapshots,
+      exploredChoices: newExploredChoices,
+      lastStatDelta,
+      archivedLives,
+      hasSavedRun: !isEnd,
       gameEnded: isEnd,
       currentView: isEnd ? 'summary' : 'game',
     });
   },
 
-  // Navigate to a specific node (for relive mode)
+  // Navigate to a specific node (for normal advance or relive mode)
   navigateToNode: (nodeId: string) => {
     const state = get();
     const node = state.getNodeById(nodeId);
@@ -717,9 +1106,20 @@ const useGameStore = create<GameStore>((set, get) => ({
       if (!isCurrentNode && !isNextNode) return;
     }
 
-    // Update character to match node's time period
-    const newCharacter = { ...state.character };
-    newCharacter.age = node.age;
+    let newCharacter: Character;
+    let newLifeState: GameLifeState;
+
+    if (state.isReliveMode && state.nodeSnapshots[nodeId]) {
+      // Truly rewind character stats, occupation, location, and lifeState to this node!
+      const restored = state.nodeSnapshots[nodeId];
+      newCharacter = cloneCharacter(restored.character);
+      newCharacter.age = node.age;
+      newLifeState = cloneLifeState(restored.lifeState);
+    } else {
+      newCharacter = cloneCharacter(state.character);
+      newCharacter.age = node.age;
+      newLifeState = state.lifeState;
+    }
 
     // Mark node as visited
     const newVisitedNodes = new Set(state.visitedNodes);
@@ -729,13 +1129,50 @@ const useGameStore = create<GameStore>((set, get) => ({
       n.id === nodeId ? { ...n, visited: true } : n
     );
 
+    const newNodeSnapshots: Record<string, NodeSnapshot> = {
+      ...state.nodeSnapshots,
+      [nodeId]: state.nodeSnapshots[nodeId] ?? createSnapshot(newCharacter, newLifeState),
+    };
+
     const isEnd = node.type === 'end';
+    let archivedLives = state.archivedLives;
+    if (isEnd && !state.isReliveMode) {
+      const archived = buildArchivedLife(
+        state.runId || createRunId(),
+        newCharacter,
+        newLifeState,
+        newNodes,
+        newVisitedNodes,
+        state.archivedLives,
+      );
+      archivedLives = [archived, ...state.archivedLives].slice(0, 30);
+      saveArchive(archivedLives);
+      saveActiveRun(null);
+    } else if (!isEnd) {
+      saveActiveRun({
+        runId: state.runId || createRunId(),
+        character: newCharacter,
+        lifeState: newLifeState,
+        nodes: newNodes,
+        connections: state.connections,
+        currentNodeId: nodeId,
+        visitedNodes: Array.from(newVisitedNodes),
+        madeDecisions: Array.from(state.madeDecisions.entries()),
+        nodeSnapshots: newNodeSnapshots,
+        exploredChoices: state.exploredChoices,
+      });
+    }
 
     set({
       currentNodeId: nodeId,
       character: newCharacter,
+      lifeState: newLifeState,
       visitedNodes: newVisitedNodes,
       nodes: newNodes,
+      nodeSnapshots: newNodeSnapshots,
+      lastStatDelta: null,
+      archivedLives,
+      hasSavedRun: !isEnd,
       isReliveMode: false,
       gameEnded: isEnd,
       currentView: isEnd ? 'summary' : 'game',
@@ -765,9 +1202,35 @@ const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
+  toggleSound: () => {
+    const next = !get().soundEnabled;
+    setSoundEnabled(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ soundEnabled: next });
+  },
+
+  deleteArchivedLife: (id: string) => {
+    const next = get().archivedLives.filter((life) => life.id !== id);
+    saveArchive(next);
+    set({ archivedLives: next });
+  },
+
+  clearArchive: () => {
+    saveArchive([]);
+    set({ archivedLives: [] });
+  },
+
   // Reset the game
   resetGame: () => {
+    saveActiveRun(null);
     set({
+      runId: '',
       character: {
         name: '',
         gender: 'female',
@@ -785,6 +1248,10 @@ const useGameStore = create<GameStore>((set, get) => ({
       currentNodeId: 'start',
       visitedNodes: new Set(['start']),
       madeDecisions: new Map(),
+      nodeSnapshots: {},
+      exploredChoices: {},
+      lastStatDelta: null,
+      hasSavedRun: false,
       isReliveMode: false,
       gameStarted: false,
       gameEnded: false,
