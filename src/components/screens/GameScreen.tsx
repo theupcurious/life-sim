@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { GitBranch, BookOpen, Volume2, VolumeX, Home } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { GitBranch, BookOpen, Volume2, VolumeX, Music, Home } from 'lucide-react';
 import Flowchart from '@/components/flowchart/Flowchart';
 import InfoPanel from '@/components/panels/InfoPanel';
+import RiskRollModal from '@/components/panels/RiskRollModal';
+import StatEventModal from '@/components/panels/StatEventModal';
 import useGameStore from '@/store/gameStore';
 import { sfx } from '@/lib/sound';
+import { MOOD_LABELS, resolveMusicMood } from '@/lib/music';
 
 const GameScreen: React.FC = () => {
   const {
@@ -19,10 +22,16 @@ const GameScreen: React.FC = () => {
     isReliveMode,
     gameEnded,
     soundEnabled,
+    musicEnabled,
+    pendingRoll,
+    activeStatEvent,
     makeChoice,
+    dismissRoll,
+    resolveStatEvent,
     navigateToNode,
     toggleReliveMode,
     toggleSound,
+    toggleMusic,
     resetGame,
     getCurrentNode,
     getNextNodes,
@@ -98,15 +107,17 @@ const GameScreen: React.FC = () => {
     return total + remaining;
   }, 0);
 
+  const currentMoodLabel = MOOD_LABELS[
+    resolveMusicMood({ currentView: 'game', isReliveMode, age: character.age })
+  ];
+
   const tabs = [
     { id: 'story' as const, label: 'Story', icon: BookOpen },
     { id: 'map' as const, label: 'Life Map', icon: GitBranch },
   ];
 
   return (
-    <div className="relative h-[100dvh] min-h-[100svh] w-full overflow-hidden bg-black">
-      <div className="absolute inset-0 mesh-bg opacity-50 pointer-events-none" />
-
+    <div className="relative h-[100dvh] min-h-[100svh] w-full overflow-hidden bg-transparent">
       <div className="relative z-10 flex h-full w-full items-stretch justify-center px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] sm:px-4 lg:px-6">
         <div className="relative flex h-full w-full max-w-[980px] flex-col overflow-hidden glass-panel lg:max-w-[1040px]">
           <div className="flex min-h-0 flex-1 flex-col">
@@ -135,6 +146,7 @@ const GameScreen: React.FC = () => {
                     gameEnded={gameEnded}
                     lastStatDelta={lastStatDelta}
                     triedChoiceIds={currentNode ? (exploredChoices[currentNode.id] ?? []) : []}
+                    modalOpen={Boolean(pendingRoll || activeStatEvent)}
                   />
                 </div>
               </motion.div>
@@ -209,15 +221,48 @@ const GameScreen: React.FC = () => {
               ))}
             </div>
 
-            <button
-              onClick={toggleSound}
-              title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-              aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-              className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
-            >
-              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={toggleMusic}
+                title={musicEnabled ? `Music: ${currentMoodLabel} (click to mute)` : 'Enable background music'}
+                aria-label={musicEnabled ? 'Mute background music' : 'Enable background music'}
+                className={`flex items-center gap-1.5 border px-2.5 py-2.5 text-[10px] uppercase tracking-[0.18em] transition-all ${
+                  musicEnabled
+                    ? 'border-amber-400/35 bg-amber-400/10 text-amber-300 hover:border-amber-400'
+                    : 'border-white/10 bg-white/5 text-zinc-500 hover:border-amber-400/60 hover:text-amber-300'
+                }`}
+              >
+                <Music className="h-4 w-4" />
+                <span className="hidden md:inline">{musicEnabled ? currentMoodLabel : 'Music Off'}</span>
+              </button>
+              <button
+                onClick={toggleSound}
+                title={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+                aria-label={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+                className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+              >
+                {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
+
+          <AnimatePresence>
+            {pendingRoll && (
+              <RiskRollModal
+                key={pendingRoll.id}
+                roll={pendingRoll}
+                onDismiss={dismissRoll}
+              />
+            )}
+            {!pendingRoll && activeStatEvent && (
+              <StatEventModal
+                key={activeStatEvent.id}
+                event={activeStatEvent}
+                character={character}
+                onResolve={resolveStatEvent}
+              />
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

@@ -89,4 +89,31 @@ export const sfx = {
   typeTick() {
     playTone(680 + Math.random() * 140, 0.015, 'square', 0.006);
   },
+  rollTick(step = 0) {
+    playTone(340 + step * 28, 0.032, 'triangle', 0.022);
+  },
+  rollSuccess() {
+    playTone(523.25, 0.14, 'sine', 0.04, 0);
+    playTone(659.25, 0.22, 'triangle', 0.035, 0.08);
+  },
+  rollCritical() {
+    playTone(523.25, 0.14, 'sine', 0.045, 0);
+    playTone(659.25, 0.16, 'sine', 0.045, 0.07);
+    playTone(783.99, 0.2, 'triangle', 0.04, 0.14);
+    playTone(1046.5, 0.38, 'sine', 0.04, 0.21);
+  },
+  rollFail() {
+    playTone(220, 0.18, 'sawtooth', 0.025, 0, 165);
+    playTone(155.56, 0.34, 'triangle', 0.035, 0.12, 110);
+  },
+  crisis() {
+    playTone(146.83, 0.22, 'sawtooth', 0.03, 0, 130.81);
+    playTone(138.59, 0.35, 'sawtooth', 0.028, 0.18, 98);
+  },
+  breakthrough() {
+    playTone(392.0, 0.18, 'sine', 0.035, 0);
+    playTone(493.88, 0.2, 'sine', 0.035, 0.09);
+    playTone(587.33, 0.24, 'triangle', 0.035, 0.18);
+    playTone(783.99, 0.42, 'sine', 0.04, 0.28);
+  },
 };

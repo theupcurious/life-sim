@@ -2,10 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Character, StoryNode } from '@/types/game';
 import type { StatDelta } from '@/store/gameStore';
-import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices } from 'lucide-react';
 import ScenePixelArt from './ScenePixelArt';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
 import { getReplayabilitySnapshot, prettifyTraceToken } from '@/lib/lifeSummary';
+import { evaluateChoiceRisk } from '@/lib/riskEngine';
 
 interface InfoPanelProps {
   character: Character;
@@ -20,6 +21,7 @@ interface InfoPanelProps {
   gameEnded: boolean;
   lastStatDelta?: StatDelta | null;
   triedChoiceIds?: string[];
+  modalOpen?: boolean;
 }
 
 function lifeStageLabel(age: number, occupation: string): string {
@@ -106,6 +108,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   gameEnded,
   lastStatDelta,
   triedChoiceIds = [],
+  modalOpen = false,
 }) => {
   const [revealedChoiceNodeId, setRevealedChoiceNodeId] = useState<string | null>(null);
   const [mobileChoicesNodeId, setMobileChoicesNodeId] = useState<string | null>(null);
@@ -158,7 +161,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
   // Keyboard shortcuts: Space/Enter to skip typing or continue; 1-4 / A-D to select choices
   useEffect(() => {
-    if (!currentNode || gameEnded || isReliveMode) return;
+    if (!currentNode || gameEnded || isReliveMode || modalOpen) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -208,6 +211,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     handleChoiceClick,
     isChoiceLocked,
     onNext,
+    modalOpen,
   ]);
 
   const renderHearts = () => {
@@ -284,6 +288,14 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           ? `Requires ${req.money !== undefined && character.money < req.money ? `Wealth ${req.money}+` : req.health !== undefined && character.health < req.health ? `Health ${req.health}+` : `Happiness ${req.happiness}+`}`
           : null;
         const wasTried = triedSet.has(choice.id);
+        const risk = !locked ? evaluateChoiceRisk(choice, currentNode, character) : null;
+        const oddsColor = risk
+          ? risk.chance >= 70
+            ? 'border-emerald-400/45 bg-emerald-400/12 text-emerald-300'
+            : risk.chance >= 50
+              ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
+              : 'border-red-400/50 bg-red-500/15 text-red-300'
+          : '';
 
         return (
           <motion.button
@@ -293,7 +305,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             transition={{ delay: 0.14 + index * 0.05 }}
             onClick={() => !locked && handleChoiceClick(choice.id)}
             disabled={!!locked}
-            className={`choice-button text-left ${locked ? 'cursor-not-allowed opacity-40' : ''}`}
+            className={`choice-button text-left ${locked ? 'cursor-not-allowed opacity-40' : ''} ${risk ? 'border-amber-400/35 hover:border-amber-300' : ''}`}
           >
             <div className="flex items-start gap-3">
               <span className="mt-0.5 shrink-0 text-sm font-bold text-amber-400">
@@ -304,12 +316,23 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   <div className="text-base font-medium leading-tight text-white">
                     {choice.text}
                   </div>
-                  {wasTried && (
-                    <span className="inline-flex shrink-0 items-center gap-1 border border-cyan-400/35 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
-                      <Check className="h-2.5 w-2.5" />
-                      Tried
-                    </span>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {risk && (
+                      <span
+                        title={risk.modifiers.map((m) => `${m.label} ${m.delta > 0 ? `+${m.delta}%` : `${m.delta}%`}`).join(', ') || risk.tier}
+                        className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${oddsColor}`}
+                      >
+                        <Dices className="h-3 w-3" />
+                        {risk.chance}%
+                      </span>
+                    )}
+                    {wasTried && (
+                      <span className="inline-flex shrink-0 items-center gap-1 border border-cyan-400/35 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
+                        <Check className="h-2.5 w-2.5" />
+                        Tried
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {choice.description && (
                   <div className="mt-1 text-[11px] leading-5 text-zinc-500 sm:text-xs">
@@ -317,6 +340,18 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   </div>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {risk && risk.modifiers.slice(0, 2).map((mod) => (
+                    <span
+                      key={mod.label}
+                      className={`border px-2 py-1 text-[10px] uppercase tracking-[0.14em] ${
+                        mod.delta > 0
+                          ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                          : 'border-red-400/30 bg-red-500/10 text-red-300'
+                      }`}
+                    >
+                      {mod.label} {mod.delta > 0 ? `+${mod.delta}%` : `${mod.delta}%`}
+                    </span>
+                  ))}
                   {lockReason && (
                     <span className="border border-white/10 bg-black/30 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-zinc-500">
                       {lockReason}
@@ -387,20 +422,20 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           </div>
         </div>
 
-        {/* Stats with animated deltas */}
+        {/* Stats with animated deltas and low-stat crisis warnings */}
         <div className="mt-2 flex flex-wrap gap-3">
-          <div className="flex items-center gap-1">
-            <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Health</span>
+          <div className={`flex items-center gap-1 ${character.health <= 1 ? 'animate-pulse' : ''}`}>
+            <span className={`text-[10px] mr-0.5 uppercase ${character.health <= 1 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Health</span>
             {renderHearts()}
             <StatDeltaBadge value={activeDelta?.health} nodeKey={`h-${currentNode.id}`} />
           </div>
-          <div className="flex items-center gap-1">
-            <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Wealth</span>
+          <div className={`flex items-center gap-1 ${character.money === 0 && character.age >= 16 ? 'animate-pulse' : ''}`}>
+            <span className={`text-[10px] mr-0.5 uppercase ${character.money === 0 && character.age >= 16 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Wealth</span>
             {renderMoney()}
             <StatDeltaBadge value={activeDelta?.money} nodeKey={`m-${currentNode.id}`} />
           </div>
-          <div className="flex items-center gap-1">
-            <span className="text-[10px] text-zinc-500 mr-0.5 uppercase">Happy</span>
+          <div className={`flex items-center gap-1 ${character.happiness <= 1 ? 'animate-pulse' : ''}`}>
+            <span className={`text-[10px] mr-0.5 uppercase ${character.happiness <= 1 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Happy</span>
             {renderHappiness()}
             <StatDeltaBadge value={activeDelta?.happiness} nodeKey={`hp-${currentNode.id}`} />
           </div>

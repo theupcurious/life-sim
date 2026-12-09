@@ -13,7 +13,7 @@ import { sfx } from '@/lib/sound';
 
 const SummaryScreen: React.FC = () => {
   const shareRef = useRef<HTMLButtonElement>(null);
-  const { character, lifeState, visitedNodes, madeDecisions, nodes, resetGame, enterReliveMode } = useGameStore();
+  const { character, lifeState, visitedNodes, madeDecisions, nodes, fateStats, resetGame, enterReliveMode } = useGameStore();
 
   const handleRelive = () => {
     sfx.relive();
@@ -194,10 +194,7 @@ const SummaryScreen: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-black px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:p-8">
-      {/* Background Mesh */}
-      <div className="absolute inset-0 mesh-bg opacity-40 pointer-events-none" />
-
+    <div className="fixed inset-0 overflow-hidden bg-transparent px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:p-8">
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
@@ -365,6 +362,28 @@ const SummaryScreen: React.FC = () => {
                 </span>
               ))}
             </div>
+            {(fateStats.gamblesWon + fateStats.gamblesLost > 0 || fateStats.crisesSurvived > 0 || fateStats.breakthroughs > 0) && (
+              <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-white/10 pt-3 text-center">
+                <div className="border border-white/10 bg-black/30 px-2 py-2">
+                  <div className="text-base font-bold text-emerald-300">
+                    {fateStats.gamblesWon}/{fateStats.gamblesWon + fateStats.gamblesLost}
+                  </div>
+                  <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-500">Leaps Won</div>
+                </div>
+                <div className="border border-white/10 bg-black/30 px-2 py-2">
+                  <div className="text-base font-bold text-amber-300">{fateStats.criticals}</div>
+                  <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-500">Criticals</div>
+                </div>
+                <div className="border border-white/10 bg-black/30 px-2 py-2">
+                  <div className="text-base font-bold text-red-400">{fateStats.crisesSurvived}</div>
+                  <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-500">Crises Survived</div>
+                </div>
+                <div className="border border-white/10 bg-black/30 px-2 py-2">
+                  <div className="text-base font-bold text-amber-200">{fateStats.breakthroughs}</div>
+                  <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-500">Breakthroughs</div>
+                </div>
+              </div>
+            )}
           </motion.div>
 
           {/* Life Path Statistics */}

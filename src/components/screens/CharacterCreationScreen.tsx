@@ -398,10 +398,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-black px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:p-6">
-      {/* Background Mesh */}
-      <div className="absolute inset-0 mesh-bg opacity-40 pointer-events-none" />
-
+    <div className="fixed inset-0 overflow-hidden bg-transparent px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:p-6">
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}

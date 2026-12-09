@@ -130,8 +130,8 @@
   
   /* Info Panel (Glassmorphism) */
   .info-panel {
-    @apply border border-white/10 backdrop-blur-md bg-black/60 p-4 md:p-5;
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    @apply border border-white/15 backdrop-blur-xl bg-zinc-950/65 p-4 md:p-5;
+    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
   
   /* Stats Display */
@@ -248,8 +248,8 @@
   }
   
   .glass-panel {
-    @apply bg-black/40 backdrop-blur-md border border-white/10;
-    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+    @apply bg-zinc-950/55 backdrop-blur-xl border border-white/15;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .mesh-bg {
@@ -288,6 +288,44 @@
 @keyframes line-travel {
   0% { background-position: 0 0; }
   100% { background-position: 20px 0; }
+}
+
+@keyframes backdrop-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes backdrop-cloud-drift {
+  0% { transform: translateX(-35vw); }
+  100% { transform: translateX(115vw); }
+}
+
+@keyframes backdrop-rain-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(12deg); }
+  100% { transform: translate3d(-14vw, 110vh, 0) rotate(12deg); }
+}
+
+@keyframes backdrop-mote-rise {
+  0% { transform: translate3d(0, 8vh, 0) scale(0.7); opacity: 0; }
+  20% { opacity: 0.85; }
+  80% { opacity: 0.55; }
+  100% { transform: translate3d(24px, -95vh, 0) scale(1.1); opacity: 0; }
+}
+
+.backdrop-twinkle {
+  animation: backdrop-twinkle 3.5s ease-in-out infinite;
+}
+
+.backdrop-cloud {
+  animation: backdrop-cloud-drift 70s linear infinite;
+}
+
+.backdrop-rain {
+  animation: backdrop-rain-fall 0.9s linear infinite;
+}
+
+.backdrop-mote {
+  animation: backdrop-mote-rise 9s ease-in-out infinite;
 }
 
 /* Selection styling */

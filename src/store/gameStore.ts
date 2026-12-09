@@ -4,16 +4,41 @@ import * as storyGenerator from '@/data/storyGenerator';
 import { getCityGameplayProfile } from '@/data/cityProfiles';
 import { generateLifeSummary, getLifeEpithet, getReplayabilitySnapshot } from '@/lib/lifeSummary';
 import { setSoundEnabled } from '@/lib/sound';
+import { musicEngine } from '@/lib/music';
+import {
+  checkStatEvent,
+  evaluateChoiceRisk,
+  resolveRiskRoll,
+  type RiskRollResult,
+  type StatEvent,
+} from '@/lib/riskEngine';
 
 const ACTIVE_RUN_STORAGE_KEY = 'if-lifesim-active-run-v1';
 const ARCHIVE_STORAGE_KEY = 'if-lifesim-archive-v1';
 const SOUND_STORAGE_KEY = 'if-lifesim-sound-v1';
+const MUSIC_STORAGE_KEY = 'if-lifesim-music-v1';
 
 export type StatDelta = {
   health?: number;
   money?: number;
   happiness?: number;
   nodeId: string;
+};
+
+export type FateStats = {
+  gamblesWon: number;
+  gamblesLost: number;
+  criticals: number;
+  crisesSurvived: number;
+  breakthroughs: number;
+};
+
+const EMPTY_FATE_STATS: FateStats = {
+  gamblesWon: 0,
+  gamblesLost: 0,
+  criticals: 0,
+  crisesSurvived: 0,
+  breakthroughs: 0,
 };
 
 export type NodeSnapshot = {
@@ -173,6 +198,12 @@ interface GameStore extends GameState {
   hasSavedRun: boolean;
   archivedLives: ArchivedLife[];
   soundEnabled: boolean;
+  musicEnabled: boolean;
+  pendingRoll: RiskRollResult | null;
+  activeStatEvent: StatEvent | null;
+  queuedStatEvent: StatEvent | null;
+  triggeredStatEvents: string[];
+  fateStats: FateStats;
   
   // Actions
   startGame: () => void;
@@ -180,10 +211,13 @@ interface GameStore extends GameState {
   createRandomCharacter: () => void;
   resumeSavedGame: () => void;
   makeChoice: (choiceId: string) => void;
+  dismissRoll: () => void;
+  resolveStatEvent: (optionId: string) => void;
   navigateToNode: (nodeId: string) => void;
   toggleReliveMode: () => void;
   enterReliveMode: () => void;
   toggleSound: () => void;
+  toggleMusic: () => void;
   deleteArchivedLife: (id: string) => void;
   clearArchive: () => void;
   resetGame: () => void;
@@ -669,6 +703,17 @@ const readSoundPreference = (): boolean => {
   }
 };
 
+const readMusicPreference = (): boolean => {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(MUSIC_STORAGE_KEY);
+    if (raw === null) return true;
+    return raw === 'true';
+  } catch {
+    return true;
+  }
+};
+
 const readSavedRun = (): PersistedActiveRun | null => {
   if (typeof window === 'undefined') return null;
   try {
@@ -758,6 +803,8 @@ const buildArchivedLife = (
 
 const initialSoundEnabled = readSoundPreference();
 setSoundEnabled(initialSoundEnabled);
+const initialMusicEnabled = readMusicPreference();
+musicEngine.setEnabled(initialMusicEnabled);
 
 const useGameStore = create<GameStore>((set, get) => ({
   // Initial state
@@ -805,6 +852,12 @@ const useGameStore = create<GameStore>((set, get) => ({
   hasSavedRun: readSavedRun() !== null,
   archivedLives: readArchive(),
   soundEnabled: initialSoundEnabled,
+  musicEnabled: initialMusicEnabled,
+  pendingRoll: null,
+  activeStatEvent: null,
+  queuedStatEvent: null,
+  triggeredStatEvents: [],
+  fateStats: { ...EMPTY_FATE_STATS },
 
   // Start a new game - go to character creation
   startGame: () => {
@@ -856,6 +909,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodeSnapshots,
       exploredChoices,
       lastStatDelta: null,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
+      triggeredStatEvents: [],
+      fateStats: { ...EMPTY_FATE_STATS },
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -906,6 +964,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodeSnapshots,
       exploredChoices,
       lastStatDelta: null,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
+      triggeredStatEvents: [],
+      fateStats: { ...EMPTY_FATE_STATS },
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -934,6 +997,9 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodeSnapshots: saved.nodeSnapshots ?? {},
       exploredChoices: saved.exploredChoices ?? {},
       lastStatDelta: null,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
       isReliveMode: false,
       gameStarted: true,
       gameEnded: false,
@@ -950,16 +1016,24 @@ const useGameStore = create<GameStore>((set, get) => ({
     const choice = currentNode.choices.find(c => c.id === choiceId);
     if (!choice) return;
 
-    // Update character based on choice effects
+    // Evaluate whether this choice is a risky push-your-luck bet
+    const riskProfile = evaluateChoiceRisk(choice, currentNode, state.character);
+    const rollResult = riskProfile ? resolveRiskRoll(riskProfile, choice, state.character) : null;
+
+    // Update character based on choice effects + any risk roll bonus/penalty
     const newCharacter = cloneCharacter(state.character);
-    if (choice.effects.health !== undefined) {
-      newCharacter.health = clampStat(newCharacter.health + choice.effects.health);
+    const totalHealthEffect = (choice.effects.health ?? 0) + (rollResult?.statDelta.health ?? 0);
+    const totalMoneyEffect = (choice.effects.money ?? 0) + (rollResult?.statDelta.money ?? 0);
+    const totalHappinessEffect = (choice.effects.happiness ?? 0) + (rollResult?.statDelta.happiness ?? 0);
+
+    if (choice.effects.health !== undefined || rollResult?.statDelta.health !== undefined) {
+      newCharacter.health = clampStat(newCharacter.health + totalHealthEffect);
     }
-    if (choice.effects.money !== undefined) {
-      newCharacter.money = clampStat(newCharacter.money + choice.effects.money);
+    if (choice.effects.money !== undefined || rollResult?.statDelta.money !== undefined) {
+      newCharacter.money = clampStat(newCharacter.money + totalMoneyEffect);
     }
-    if (choice.effects.happiness !== undefined) {
-      newCharacter.happiness = clampStat(newCharacter.happiness + choice.effects.happiness);
+    if (choice.effects.happiness !== undefined || rollResult?.statDelta.happiness !== undefined) {
+      newCharacter.happiness = clampStat(newCharacter.happiness + totalHappinessEffect);
     }
     if (choice.effects.occupation) {
       newCharacter.occupation = choice.effects.occupation;
@@ -971,6 +1045,13 @@ const useGameStore = create<GameStore>((set, get) => ({
     const healthDelta = newCharacter.health - state.character.health;
     const moneyDelta = newCharacter.money - state.character.money;
     const happinessDelta = newCharacter.happiness - state.character.happiness;
+
+    const nextFateStats: FateStats = {
+      ...state.fateStats,
+      gamblesWon: state.fateStats.gamblesWon + (rollResult && rollResult.outcome !== 'setback' ? 1 : 0),
+      gamblesLost: state.fateStats.gamblesLost + (rollResult && rollResult.outcome === 'setback' ? 1 : 0),
+      criticals: state.fateStats.criticals + (rollResult && rollResult.outcome === 'critical' ? 1 : 0),
+    };
 
     const prefetchedNodes = maybeGenerateNextChapter({
       character: state.character,
@@ -1073,6 +1154,12 @@ const useGameStore = create<GameStore>((set, get) => ({
       });
     }
 
+    // Check if hitting 0 or 5 triggers a Crisis or Breakthrough event
+    const statEvent = checkStatEvent(state.character, newCharacter, nextNode, state.triggeredStatEvents);
+    const nextTriggeredEvents = statEvent
+      ? uniqueStrings([...state.triggeredStatEvents, statEvent.id])
+      : state.triggeredStatEvents;
+
     set({
       character: newCharacter,
       currentNodeId: choice.nextNodeId,
@@ -1084,10 +1171,124 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodeSnapshots: newNodeSnapshots,
       exploredChoices: newExploredChoices,
       lastStatDelta,
+      pendingRoll: isEnd ? null : rollResult,
+      activeStatEvent: isEnd ? null : (rollResult ? null : statEvent),
+      queuedStatEvent: isEnd ? null : (rollResult ? statEvent : null),
+      triggeredStatEvents: nextTriggeredEvents,
+      fateStats: nextFateStats,
       archivedLives,
       hasSavedRun: !isEnd,
       gameEnded: isEnd,
       currentView: isEnd ? 'summary' : 'game',
+    });
+  },
+
+  dismissRoll: () => {
+    const state = get();
+    set({
+      pendingRoll: null,
+      activeStatEvent: state.queuedStatEvent ?? state.activeStatEvent,
+      queuedStatEvent: null,
+    });
+  },
+
+  resolveStatEvent: (optionId: string) => {
+    const state = get();
+    const event = state.activeStatEvent;
+    if (!event) return;
+
+    const option = event.options.find((opt) => opt.id === optionId);
+    if (!option) return;
+
+    const newCharacter = cloneCharacter(state.character);
+    let eventRoll: RiskRollResult | null = null;
+    let appliedEffects = option.effects;
+
+    if (option.riskChance !== undefined) {
+      const roll = Math.floor(Math.random() * 100) + 1;
+      const success = roll <= option.riskChance;
+      appliedEffects = success
+        ? (option.riskSuccessEffects ?? option.effects)
+        : (option.riskFailEffects ?? option.effects);
+
+      eventRoll = {
+        id: `event-roll-${option.id}-${Date.now()}`,
+        choiceId: option.id,
+        choiceText: option.label,
+        chance: option.riskChance,
+        roll,
+        outcome: success ? (roll <= Math.max(8, Math.floor(option.riskChance * 0.25)) ? 'critical' : 'success') : 'setback',
+        tier: option.riskChance >= 65 ? 'Calculated Bet' : 'Bold Leap',
+        headline: success ? 'CLUTCH RECOVERY' : 'ROUGH LANDING',
+        narrative: success
+          ? 'Against the pressure, the gamble held — you bought yourself breathing room.'
+          : 'The desperate bet didn’t land cleanly, leaving a mark on the season ahead.',
+        modifiers: [],
+        statDelta: {
+          health: appliedEffects.health,
+          money: appliedEffects.money,
+          happiness: appliedEffects.happiness,
+        },
+        nextNodeId: state.currentNodeId,
+      };
+    }
+
+    if (appliedEffects.health !== undefined) {
+      newCharacter.health = clampStat(newCharacter.health + appliedEffects.health);
+    }
+    if (appliedEffects.money !== undefined) {
+      newCharacter.money = clampStat(newCharacter.money + appliedEffects.money);
+    }
+    if (appliedEffects.happiness !== undefined) {
+      newCharacter.happiness = clampStat(newCharacter.happiness + appliedEffects.happiness);
+    }
+
+    const healthDelta = newCharacter.health - state.character.health;
+    const moneyDelta = newCharacter.money - state.character.money;
+    const happinessDelta = newCharacter.happiness - state.character.happiness;
+
+    const nextFateStats: FateStats = {
+      ...state.fateStats,
+      crisesSurvived: state.fateStats.crisesSurvived + (event.kind === 'crisis' ? 1 : 0),
+      breakthroughs: state.fateStats.breakthroughs + (event.kind === 'breakthrough' ? 1 : 0),
+      gamblesWon: state.fateStats.gamblesWon + (eventRoll && eventRoll.outcome !== 'setback' ? 1 : 0),
+      gamblesLost: state.fateStats.gamblesLost + (eventRoll && eventRoll.outcome === 'setback' ? 1 : 0),
+      criticals: state.fateStats.criticals + (eventRoll && eventRoll.outcome === 'critical' ? 1 : 0),
+    };
+
+    const newNodeSnapshots: Record<string, NodeSnapshot> = {
+      ...state.nodeSnapshots,
+      [state.currentNodeId]: createSnapshot(newCharacter, state.lifeState),
+    };
+
+    saveActiveRun({
+      runId: state.runId || createRunId(),
+      character: newCharacter,
+      lifeState: state.lifeState,
+      nodes: state.nodes,
+      connections: state.connections,
+      currentNodeId: state.currentNodeId,
+      visitedNodes: Array.from(state.visitedNodes),
+      madeDecisions: Array.from(state.madeDecisions.entries()),
+      nodeSnapshots: newNodeSnapshots,
+      exploredChoices: state.exploredChoices,
+    });
+
+    set({
+      character: newCharacter,
+      nodeSnapshots: newNodeSnapshots,
+      activeStatEvent: null,
+      pendingRoll: eventRoll,
+      fateStats: nextFateStats,
+      lastStatDelta:
+        healthDelta !== 0 || moneyDelta !== 0 || happinessDelta !== 0
+          ? {
+              health: healthDelta || undefined,
+              money: moneyDelta || undefined,
+              happiness: happinessDelta || undefined,
+              nodeId: state.currentNodeId,
+            }
+          : state.lastStatDelta,
     });
   },
 
@@ -1171,6 +1372,9 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodes: newNodes,
       nodeSnapshots: newNodeSnapshots,
       lastStatDelta: null,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
       archivedLives,
       hasSavedRun: !isEnd,
       isReliveMode: false,
@@ -1215,6 +1419,19 @@ const useGameStore = create<GameStore>((set, get) => ({
     set({ soundEnabled: next });
   },
 
+  toggleMusic: () => {
+    const next = !get().musicEnabled;
+    musicEngine.setEnabled(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(MUSIC_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ musicEnabled: next });
+  },
+
   deleteArchivedLife: (id: string) => {
     const next = get().archivedLives.filter((life) => life.id !== id);
     saveArchive(next);
@@ -1251,6 +1468,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       nodeSnapshots: {},
       exploredChoices: {},
       lastStatDelta: null,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
+      triggeredStatEvents: [],
+      fateStats: { ...EMPTY_FATE_STATS },
       hasSavedRun: false,
       isReliveMode: false,
       gameStarted: false,
