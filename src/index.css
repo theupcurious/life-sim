@@ -328,6 +328,16 @@
   animation: backdrop-mote-rise 9s ease-in-out infinite;
 }
 
+@keyframes scene-ken-burns {
+  0% { transform: scale(1.0) translate3d(0, 0, 0); }
+  50% { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
+  100% { transform: scale(1.0) translate3d(0, 0, 0); }
+}
+
+.scene-ken-burns {
+  animation: scene-ken-burns 26s ease-in-out infinite;
+}
+
 /* Selection styling */
 ::selection {
   background: rgba(251, 191, 36, 0.3);

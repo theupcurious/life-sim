@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { Character, StoryNode } from '@/types/game';
 import type { StatDelta } from '@/store/gameStore';
 import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices } from 'lucide-react';
-import ScenePixelArt from './ScenePixelArt';
+import SceneStage from './SceneStage';
+import AgingPortrait from '@/components/visuals/AgingPortrait';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
 import { getReplayabilitySnapshot, prettifyTraceToken } from '@/lib/lifeSummary';
 import { evaluateChoiceRisk } from '@/lib/riskEngine';
@@ -275,8 +276,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   const tracePill = arcs[0] ?? tags[0] ?? currentNode.category;
   const isMobileChoicesOpen = mobileChoicesNodeId === currentNode.id;
   const sceneHeight = isDecisionNode
-    ? 'clamp(72px, 12vh, 120px)'
-    : 'clamp(96px, 16vh, 168px)';
+    ? 'clamp(112px, 18vh, 175px)'
+    : 'clamp(155px, 25vh, 240px)';
   const activeDelta = lastStatDelta && lastStatDelta.nodeId === currentNode.id ? lastStatDelta : null;
   const triedSet = new Set(triedChoiceIds);
 
@@ -386,9 +387,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
       {/* Header - Character Info */}
       <div className="border-b border-white/20 pb-2 mb-2">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3">
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold tracking-[0.18em] leading-tight uppercase text-zinc-100 md:text-base">{character.name}</h2>
-            <p className="text-[11px] text-zinc-400">{lifeStageLabel(character.age, character.occupation)}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AgingPortrait character={character} />
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold tracking-[0.18em] leading-tight uppercase text-zinc-100 md:text-base">{character.name}</h2>
+              <p className="truncate text-[11px] text-zinc-400">{lifeStageLabel(character.age, character.occupation)}</p>
+            </div>
           </div>
           <div className="pt-0.5 text-center">
             <div className="inline-flex items-center justify-center border border-white/30 bg-white/5 px-3 py-1 text-[12px] font-bold tracking-[0.24em] text-white md:text-[13px]">
@@ -449,12 +453,17 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         )}
       </div>
 
-      {/* Scene Image */}
+      {/* Cinematic Illustrated Scene Stage */}
       <div
-        className={`shrink-0 mb-2 w-full justify-center overflow-hidden border border-white/40 bg-zinc-900 ${isDecisionNode ? 'hidden sm:flex' : 'flex'}`}
-        style={{ minHeight: isDecisionNode ? '72px' : '96px', height: sceneHeight }}
+        className="shrink-0 mb-2.5 flex w-full justify-center overflow-hidden border border-white/25 bg-zinc-950 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+        style={{ minHeight: isDecisionNode ? '110px' : '150px', height: sceneHeight }}
       >
-        <ScenePixelArt node={currentNode} birthplace={character.birthplace} />
+        <SceneStage
+          node={currentNode}
+          birthplace={character.birthplace}
+          location={character.location}
+          isCrisis={character.health === 0 || character.happiness === 0}
+        />
       </div>
 
       <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.22em]">
