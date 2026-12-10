@@ -41,7 +41,7 @@ const CITY_CAST_NAMES: Record<string, CityCastPool> = {
     friend: ['Jiaqi Wu', 'Siyuan Lu', 'Keira Tang'],
     mentor: ['Director Cheng Ye', 'Editor Meiling He'],
     partner: ['Zihan Pan', 'Clara Song', 'Yichen Ding'],
-    rival: ['Vesper Jin', 'RaymondGao'],
+    rival: ['Vesper Jin', 'Raymond Gao'],
   },
   'New York': {
     friend: ['Samir Patel', 'Nora Callahan', 'Devon Brooks'],
@@ -88,8 +88,11 @@ function hashString(str: string): number {
 }
 
 function pickName(pool: string[], seed: number, excludedFirstNames: Set<string>): string {
+  if (pool.length === 0) return 'Alex';
+  const unsignedSeed = seed >>> 0;
   for (let i = 0; i < pool.length; i++) {
-    const candidate = pool[(seed + i) % pool.length];
+    const candidate = pool[(unsignedSeed + i) % pool.length];
+    if (!candidate) continue;
     const first = candidate.split(' ')[0].toLowerCase();
     if (!excludedFirstNames.has(first)) {
       excludedFirstNames.add(first);
@@ -102,12 +105,14 @@ function pickName(pool: string[], seed: number, excludedFirstNames: Set<string>)
 export function generateInitialCast(character: Character): CastMember[] {
   const pool = CITY_CAST_NAMES[character.birthplace] ?? DEFAULT_POOL;
   const seed = hashString(`${character.name}:${character.birthplace}:${character.birthYear}`);
-  const excluded = new Set<string>([character.name.trim().split(' ')[0].toLowerCase()]);
+  const excluded = new Set<string>([
+    (character.name || '').trim().split(' ')[0]?.toLowerCase() ?? '',
+  ]);
 
   const friendName = pickName(pool.friend, seed, excluded);
-  const mentorName = pickName(pool.mentor, seed >> 3, excluded);
-  const partnerName = pickName(pool.partner, seed >> 6, excluded);
-  const rivalName = pickName(pool.rival, seed >> 9, excluded);
+  const mentorName = pickName(pool.mentor, seed >>> 3, excluded);
+  const partnerName = pickName(pool.partner, seed >>> 6, excluded);
+  const rivalName = pickName(pool.rival, seed >>> 9, excluded);
 
   const city = character.birthplace || 'Home';
 

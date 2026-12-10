@@ -40,7 +40,7 @@ const GameScreen: React.FC = () => {
     toggleReliveMode,
     toggleSound,
     toggleMusic,
-    resetGame,
+    returnToTitle,
     getCurrentNode,
     getNextNodes,
   } = useGameStore();
@@ -200,9 +200,9 @@ const GameScreen: React.FC = () => {
             <button
               onClick={() => {
                 sfx.click();
-                resetGame();
+                returnToTitle();
               }}
-              title="Return to Title Screen"
+              title="Return to Title Screen (progress saved)"
               aria-label="Return to Title Screen"
               className="flex items-center justify-center rounded-xl border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
             >

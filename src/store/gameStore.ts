@@ -251,6 +251,7 @@ interface GameStore extends GameState {
   toggleMusic: () => void;
   deleteArchivedLife: (id: string) => void;
   clearArchive: () => void;
+  returnToTitle: () => void;
   resetGame: () => void;
   getCurrentNode: () => StoryNode | undefined;
   getNodeById: (id: string) => StoryNode | undefined;
@@ -1079,19 +1080,29 @@ const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
 
-    const restoredCast = saved.cast && saved.cast.length > 0
+    const restoredLifeState = saved.lifeState ?? createInitialLifeState(saved.character);
+    const restoredConnections = Array.isArray(saved.connections) && saved.connections.length > 0
+      ? saved.connections
+      : rebuildConnections(saved.nodes);
+    const restoredVisited = Array.isArray(saved.visitedNodes) && saved.visitedNodes.length > 0
+      ? saved.visitedNodes
+      : ['start'];
+    const restoredDecisions = Array.isArray(saved.madeDecisions)
+      ? saved.madeDecisions
+      : [];
+    const restoredCast = Array.isArray(saved.cast) && saved.cast.length > 0
       ? saved.cast
       : generateInitialCast(saved.character);
 
     set({
       runId: saved.runId || createRunId(),
       character: saved.character,
-      lifeState: saved.lifeState,
+      lifeState: restoredLifeState,
       nodes: saved.nodes,
-      connections: saved.connections,
-      currentNodeId: saved.currentNodeId,
-      visitedNodes: new Set(saved.visitedNodes),
-      madeDecisions: new Map(saved.madeDecisions),
+      connections: restoredConnections,
+      currentNodeId: saved.currentNodeId || 'start',
+      visitedNodes: new Set(restoredVisited),
+      madeDecisions: new Map(restoredDecisions),
       nodeSnapshots: saved.nodeSnapshots ?? {},
       exploredChoices: saved.exploredChoices ?? {},
       lastStatDelta: null,
@@ -1099,11 +1110,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       activeStatEvent: null,
       queuedStatEvent: null,
       cast: restoredCast,
-      keepsakes: saved.keepsakes ?? [],
+      keepsakes: Array.isArray(saved.keepsakes) ? saved.keepsakes : [],
       recentKeepsake: null,
       activeEraAction: null,
       queuedEraAction: null,
-      triggeredEraAges: saved.triggeredEraAges ?? [],
+      triggeredEraAges: Array.isArray(saved.triggeredEraAges) ? saved.triggeredEraAges : [],
       eraBonus: saved.eraBonus ?? null,
       originalTimeline: saved.originalTimeline ?? null,
       isReliveMode: false,
@@ -1877,6 +1888,21 @@ const useGameStore = create<GameStore>((set, get) => ({
   clearArchive: () => {
     saveArchive([]);
     set({ archivedLives: [] });
+  },
+
+  // Return to Title Screen without wiping the saved in-progress run
+  returnToTitle: () => {
+    set({
+      currentView: 'title',
+      gameStarted: false,
+      isReliveMode: false,
+      pendingRoll: null,
+      activeStatEvent: null,
+      queuedStatEvent: null,
+      activeEraAction: null,
+      queuedEraAction: null,
+      hasSavedRun: readSavedRun() !== null,
+    });
   },
 
   // Reset the game
