@@ -97,7 +97,7 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
         initial={{ scale: 0.94, y: 16 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className={`w-full max-w-lg border bg-zinc-950/95 p-6 ${outcomeStyle.border} ${outcomeStyle.glow}`}
+        className={`w-full max-w-lg rounded-2xl border bg-zinc-950/95 p-6 ${outcomeStyle.border} ${outcomeStyle.glow}`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">
@@ -106,7 +106,7 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
               {roll.tier} · Fate Roll
             </span>
           </div>
-          <span className={`border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.2em] ${outcomeStyle.badge}`}>
+          <span className={`font-mono-meta rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] ${outcomeStyle.badge}`}>
             {roll.chance}% Odds
           </span>
         </div>
@@ -128,7 +128,7 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
             </div>
           </div>
 
-          <div className="relative h-4 w-full overflow-hidden border border-white/15 bg-zinc-900">
+          <div className="relative h-4 w-full overflow-hidden rounded-full border border-white/15 bg-zinc-900">
             {/* Success zone */}
             <div
               className="absolute inset-y-0 left-0 bg-emerald-500/25 border-r-2 border-emerald-400"

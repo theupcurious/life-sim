@@ -5,6 +5,7 @@ import Flowchart from '@/components/flowchart/Flowchart';
 import InfoPanel from '@/components/panels/InfoPanel';
 import RiskRollModal from '@/components/panels/RiskRollModal';
 import StatEventModal from '@/components/panels/StatEventModal';
+import EraActionModal from '@/components/panels/EraActionModal';
 import useGameStore from '@/store/gameStore';
 import { sfx } from '@/lib/sound';
 import { MOOD_LABELS, resolveMusicMood } from '@/lib/music';
@@ -25,9 +26,16 @@ const GameScreen: React.FC = () => {
     musicEnabled,
     pendingRoll,
     activeStatEvent,
+    activeEraAction,
+    cast,
+    keepsakes,
+    eraBonus,
+    recentKeepsake,
     makeChoice,
     dismissRoll,
     resolveStatEvent,
+    resolveEraAction,
+    dismissRecentKeepsake,
     navigateToNode,
     toggleReliveMode,
     toggleSound,
@@ -146,7 +154,12 @@ const GameScreen: React.FC = () => {
                     gameEnded={gameEnded}
                     lastStatDelta={lastStatDelta}
                     triedChoiceIds={currentNode ? (exploredChoices[currentNode.id] ?? []) : []}
-                    modalOpen={Boolean(pendingRoll || activeStatEvent)}
+                    modalOpen={Boolean(pendingRoll || activeStatEvent || activeEraAction)}
+                    cast={cast}
+                    keepsakes={keepsakes}
+                    eraBonus={eraBonus}
+                    recentKeepsake={recentKeepsake}
+                    onDismissKeepsake={dismissRecentKeepsake}
                   />
                 </div>
               </motion.div>
@@ -160,7 +173,7 @@ const GameScreen: React.FC = () => {
                 transition={{ duration: 0.25 }}
                 className="flex-1 min-h-0 overflow-hidden p-0 lg:p-3"
               >
-                <div className="h-full w-full bg-black/50 backdrop-blur-sm shadow-[inset_0_0_20px_rgba(0,0,0,0.8)] border border-white/5">
+                <div className="h-full w-full rounded-xl bg-black/50 backdrop-blur-sm shadow-[inset_0_0_20px_rgba(0,0,0,0.8)] border border-white/10 overflow-hidden">
                   <Flowchart
                     nodes={nodes}
                     connections={connections}
@@ -191,7 +204,7 @@ const GameScreen: React.FC = () => {
               }}
               title="Return to Title Screen"
               aria-label="Return to Title Screen"
-              className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+              className="flex items-center justify-center rounded-xl border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
             >
               <Home className="h-4 w-4" />
             </button>
@@ -204,7 +217,7 @@ const GameScreen: React.FC = () => {
                     sfx.click();
                     setActiveTab(id);
                   }}
-                  className={`flex min-w-0 flex-1 items-center justify-center gap-2 px-3 py-2.5 text-xs uppercase tracking-[0.25em] transition-all lg:flex-none lg:min-w-[180px] backdrop-blur-sm overflow-hidden relative ${
+                  className={`flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs uppercase tracking-[0.22em] transition-all lg:flex-none lg:min-w-[180px] backdrop-blur-sm overflow-hidden relative ${
                     activeTab === id
                       ? 'bg-amber-400 text-black shadow-[0_0_15px_rgba(251,191,36,0.3)] font-bold'
                       : 'text-zinc-400 hover:text-white hover:bg-white/5'
@@ -213,7 +226,7 @@ const GameScreen: React.FC = () => {
                   <Icon className="h-4 w-4" />
                   <span>{label}</span>
                   {id === 'map' && untakenBranchCount > 0 && activeTab !== 'map' && (
-                    <span className="ml-1 rounded-sm bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-amber-300">
+                    <span className="font-mono-meta ml-1 rounded-md bg-amber-400/20 border border-amber-400/40 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-amber-300">
                       +{untakenBranchCount}
                     </span>
                   )}
@@ -226,7 +239,7 @@ const GameScreen: React.FC = () => {
                 onClick={toggleMusic}
                 title={musicEnabled ? `Music: ${currentMoodLabel} (click to mute)` : 'Enable background music'}
                 aria-label={musicEnabled ? 'Mute background music' : 'Enable background music'}
-                className={`flex items-center gap-1.5 border px-2.5 py-2.5 text-[10px] uppercase tracking-[0.18em] transition-all ${
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-[10px] uppercase tracking-[0.18em] transition-all ${
                   musicEnabled
                     ? 'border-amber-400/35 bg-amber-400/10 text-amber-300 hover:border-amber-400'
                     : 'border-white/10 bg-white/5 text-zinc-500 hover:border-amber-400/60 hover:text-amber-300'
@@ -239,7 +252,7 @@ const GameScreen: React.FC = () => {
                 onClick={toggleSound}
                 title={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
                 aria-label={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
-                className="flex items-center justify-center border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+                className="flex items-center justify-center rounded-xl border border-white/10 bg-white/5 p-2.5 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
               >
                 {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               </button>
@@ -260,6 +273,14 @@ const GameScreen: React.FC = () => {
                 event={activeStatEvent}
                 character={character}
                 onResolve={resolveStatEvent}
+              />
+            )}
+            {!pendingRoll && !activeStatEvent && activeEraAction && (
+              <EraActionModal
+                key={`era-${activeEraAction.milestoneAge}`}
+                prompt={activeEraAction}
+                character={character}
+                onResolve={resolveEraAction}
               />
             )}
           </AnimatePresence>

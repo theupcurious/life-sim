@@ -1,4 +1,6 @@
 import type { Character, StoryNode } from '@/types/game';
+import { getClosestCastMember, type CastMember } from '@/lib/castEngine';
+import type { Keepsake } from '@/lib/keepsakes';
 
 export const ARC_KEYS = [
   'educationArc',
@@ -92,6 +94,10 @@ export function generateLifeSummary(
   visitedNodeList: StoryNode[],
   lifeQuality: number,
   lifeState?: unknown,
+  extras?: {
+    cast?: CastMember[];
+    keepsakes?: Keepsake[];
+  },
 ): string {
   const p = character.gender === 'male'
     ? { sub: 'he', subCap: 'He', pos: 'his', posCap: 'His', obj: 'him' }
@@ -161,6 +167,16 @@ export function generateLifeSummary(
     ? `Earlier wagers echoed across decades, reshaping the final act.`
     : '';
 
+  const closest = extras?.cast ? getClosestCastMember(extras.cast) : null;
+  const bondLine = closest
+    ? `${closest.name} (${closest.roleLabel.toLowerCase()}) remained a defining presence across the years.`
+    : '';
+
+  const cherished = extras?.keepsakes && extras.keepsakes.length > 0 ? extras.keepsakes[0] : null;
+  const keepsakeLine = cherished
+    ? `${p.subCap} kept ${p.pos} ${cherished.name.toLowerCase()} within reach to the end.`
+    : '';
+
   const placeLine = character.location && character.location !== character.birthplace
     ? `${character.name} was born in ${character.birthplace}, moved to ${character.location}, and lived to ${character.age}.`
     : `${character.name} lived to ${character.age} in ${character.birthplace}.`;
@@ -176,6 +192,8 @@ export function generateLifeSummary(
     educationLine,
     careerLine,
     familyLine,
+    bondLine,
+    keepsakeLine,
     rippleLine,
     closingLine,
   ].filter(Boolean).join(' ');

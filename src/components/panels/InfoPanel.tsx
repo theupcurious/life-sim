@@ -2,12 +2,16 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Character, StoryNode } from '@/types/game';
 import type { StatDelta } from '@/store/gameStore';
-import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices } from 'lucide-react';
+import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices, Users, Sparkles, X } from 'lucide-react';
 import SceneStage from './SceneStage';
 import AgingPortrait from '@/components/visuals/AgingPortrait';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
 import { getReplayabilitySnapshot, prettifyTraceToken } from '@/lib/lifeSummary';
 import { evaluateChoiceRisk } from '@/lib/riskEngine';
+import { getCastNarrativeNote, type CastMember } from '@/lib/castEngine';
+import type { Keepsake } from '@/lib/keepsakes';
+import type { EraBonus } from '@/lib/eraActions';
+import { sfx } from '@/lib/sound';
 
 interface InfoPanelProps {
   character: Character;
@@ -23,6 +27,11 @@ interface InfoPanelProps {
   lastStatDelta?: StatDelta | null;
   triedChoiceIds?: string[];
   modalOpen?: boolean;
+  cast?: CastMember[];
+  keepsakes?: Keepsake[];
+  eraBonus?: EraBonus | null;
+  recentKeepsake?: Keepsake | null;
+  onDismissKeepsake?: () => void;
 }
 
 function lifeStageLabel(age: number, occupation: string): string {
@@ -110,11 +119,25 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   lastStatDelta,
   triedChoiceIds = [],
   modalOpen = false,
+  cast = [],
+  keepsakes = [],
+  eraBonus = null,
+  recentKeepsake = null,
+  onDismissKeepsake,
 }) => {
   const [revealedChoiceNodeId, setRevealedChoiceNodeId] = useState<string | null>(null);
   const [mobileChoicesNodeId, setMobileChoicesNodeId] = useState<string | null>(null);
   const [skippedNodeId, setSkippedNodeId] = useState<string | null>(null);
   const [typingDoneNodeId, setTypingDoneNodeId] = useState<string | null>(null);
+  const [showCircle, setShowCircle] = useState(false);
+
+  useEffect(() => {
+    if (!recentKeepsake || !onDismissKeepsake) return;
+    const timer = setTimeout(() => {
+      onDismissKeepsake();
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [recentKeepsake, onDismissKeepsake]);
 
   useEffect(() => {
     if (currentNode?.type === 'decision' && currentNode.choices) {
@@ -147,8 +170,9 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   const handleChoiceClick = useCallback((choiceId: string) => {
     setMobileChoicesNodeId(null);
     setRevealedChoiceNodeId(null);
+    setShowCircle(false);
     onChoice(choiceId);
-  }, [onChoice]);
+  }, [onChoice, setMobileChoicesNodeId, setRevealedChoiceNodeId, setShowCircle]);
 
   const isChoiceLocked = useCallback((choice: NonNullable<StoryNode['choices']>[number]) => {
     const req = choice.requires;
@@ -280,6 +304,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     : 'clamp(155px, 25vh, 240px)';
   const activeDelta = lastStatDelta && lastStatDelta.nodeId === currentNode.id ? lastStatDelta : null;
   const triedSet = new Set(triedChoiceIds);
+  const metCast = cast.filter((m) => m.status !== 'unmet');
+  const castNarrativeNote = getCastNarrativeNote(cast, currentNode);
 
   const renderedChoices = showChoices && currentNode.choices
     ? currentNode.choices.map((choice, index) => {
@@ -289,7 +315,9 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           ? `Requires ${req.money !== undefined && character.money < req.money ? `Wealth ${req.money}+` : req.health !== undefined && character.health < req.health ? `Health ${req.health}+` : `Happiness ${req.happiness}+`}`
           : null;
         const wasTried = triedSet.has(choice.id);
-        const risk = !locked ? evaluateChoiceRisk(choice, currentNode, character) : null;
+        const risk = !locked
+          ? evaluateChoiceRisk(choice, currentNode, character, { cast, keepsakes, eraBonus })
+          : null;
         const oddsColor = risk
           ? risk.chance >= 70
             ? 'border-emerald-400/45 bg-emerald-400/12 text-emerald-300'
@@ -309,26 +337,26 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             className={`choice-button text-left ${locked ? 'cursor-not-allowed opacity-40' : ''} ${risk ? 'border-amber-400/35 hover:border-amber-300' : ''}`}
           >
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 shrink-0 text-sm font-bold text-amber-400">
+              <span className="font-mono-meta mt-0.5 shrink-0 text-xs font-bold text-amber-400">
                 {String.fromCharCode(65 + index)}.
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-base font-medium leading-tight text-white">
+                  <div className="text-[15px] font-semibold leading-snug text-white">
                     {choice.text}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {risk && (
                       <span
                         title={risk.modifiers.map((m) => `${m.label} ${m.delta > 0 ? `+${m.delta}%` : `${m.delta}%`}`).join(', ') || risk.tier}
-                        className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${oddsColor}`}
+                        className={`font-mono-meta inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${oddsColor}`}
                       >
                         <Dices className="h-3 w-3" />
                         {risk.chance}%
                       </span>
                     )}
                     {wasTried && (
-                      <span className="inline-flex shrink-0 items-center gap-1 border border-cyan-400/35 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
+                      <span className="font-mono-meta inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.14em] text-cyan-300">
                         <Check className="h-2.5 w-2.5" />
                         Tried
                       </span>
@@ -336,15 +364,15 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   </div>
                 </div>
                 {choice.description && (
-                  <div className="mt-1 text-[11px] leading-5 text-zinc-500 sm:text-xs">
+                  <div className="mt-1 text-xs leading-5 text-zinc-400">
                     {choice.description}
                   </div>
                 )}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {risk && risk.modifiers.slice(0, 2).map((mod) => (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {risk && risk.modifiers.slice(0, 3).map((mod) => (
                     <span
                       key={mod.label}
-                      className={`border px-2 py-1 text-[10px] uppercase tracking-[0.14em] ${
+                      className={`font-mono-meta rounded-md border px-2 py-0.5 text-[10px] tracking-[0.06em] ${
                         mod.delta > 0
                           ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
                           : 'border-red-400/30 bg-red-500/10 text-red-300'
@@ -354,22 +382,22 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     </span>
                   ))}
                   {lockReason && (
-                    <span className="border border-white/10 bg-black/30 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+                    <span className="font-mono-meta rounded-md border border-white/10 bg-black/30 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-zinc-500">
                       {lockReason}
                     </span>
                   )}
                   {!locked && choice.effects.health !== undefined && (
-                    <span className={`border px-2 py-1 text-[10px] uppercase tracking-[0.16em] ${choice.effects.health > 0 ? 'border-green-400/30 bg-green-400/10 text-green-300' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
+                    <span className={`font-mono-meta rounded-md border px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] ${choice.effects.health > 0 ? 'border-green-400/30 bg-green-400/10 text-green-300' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
                       Health {choice.effects.health > 0 ? '+' : ''}{choice.effects.health}
                     </span>
                   )}
                   {!locked && choice.effects.money !== undefined && (
-                    <span className={`border px-2 py-1 text-[10px] uppercase tracking-[0.16em] ${choice.effects.money > 0 ? 'border-amber-400/35 bg-amber-400/10 text-amber-300' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
+                    <span className={`font-mono-meta rounded-md border px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] ${choice.effects.money > 0 ? 'border-amber-400/35 bg-amber-400/10 text-amber-300' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
                       Wealth {choice.effects.money > 0 ? '+' : ''}{choice.effects.money}
                     </span>
                   )}
                   {!locked && choice.effects.happiness !== undefined && (
-                    <span className={`border px-2 py-1 text-[10px] uppercase tracking-[0.16em] ${choice.effects.happiness > 0 ? 'border-orange-300/35 bg-orange-300/10 text-orange-200' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
+                    <span className={`font-mono-meta rounded-md border px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] ${choice.effects.happiness > 0 ? 'border-orange-300/35 bg-orange-300/10 text-orange-200' : 'border-red-400/25 bg-red-500/10 text-red-300'}`}>
                       Happy {choice.effects.happiness > 0 ? '+' : ''}{choice.effects.happiness}
                     </span>
                   )}
@@ -395,12 +423,12 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             </div>
           </div>
           <div className="pt-0.5 text-center">
-            <div className="inline-flex items-center justify-center border border-white/30 bg-white/5 px-3 py-1 text-[12px] font-bold tracking-[0.24em] text-white md:text-[13px]">
+            <div className="font-mono-meta inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/5 px-3 py-1 text-[12px] font-bold tracking-[0.22em] text-white md:text-[13px]">
               {currentNode.year}
             </div>
           </div>
           <div className="text-right text-[11px] text-zinc-400">
-            <p className="text-sm font-bold leading-tight text-zinc-100 md:text-base">{character.age} yrs</p>
+            <p className="font-mono-meta text-sm font-bold leading-tight text-zinc-100 md:text-base">{character.age} yrs</p>
             <p>{character.location}</p>
           </div>
         </div>
@@ -455,7 +483,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
       {/* Cinematic Illustrated Scene Stage */}
       <div
-        className="shrink-0 mb-2.5 flex w-full justify-center overflow-hidden border border-white/25 bg-zinc-950 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+        className="shrink-0 mb-2.5 flex w-full justify-center overflow-hidden rounded-xl border border-white/20 bg-zinc-950 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
         style={{ minHeight: isDecisionNode ? '110px' : '150px', height: sceneHeight }}
       >
         <SceneStage
@@ -466,21 +494,158 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         />
       </div>
 
-      <div className="mb-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.22em]">
-        <div className="flex min-w-0 items-center gap-3">
+      {/* Earned Keepsake Toast */}
+      <AnimatePresence>
+        {recentKeepsake && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-2 shrink-0 flex items-center justify-between gap-2 rounded-xl border border-cyan-400/45 bg-cyan-950/55 px-3 py-2 backdrop-blur-md"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-cyan-100">
+                  Keepsake Earned: {recentKeepsake.name}
+                  <span className="font-mono-meta ml-1.5 text-[10px] text-cyan-300">
+                    +{recentKeepsake.bonusChance}% odds
+                  </span>
+                </div>
+                <p className="font-prose truncate text-[11px] italic text-cyan-200/75">
+                  {recentKeepsake.story}
+                </p>
+              </div>
+            </div>
+            {onDismissKeepsake && (
+              <button
+                onClick={onDismissKeepsake}
+                className="shrink-0 rounded p-1 text-cyan-300/70 hover:text-white"
+                aria-label="Dismiss keepsake"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="mb-2 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.18em]">
+        <div className="flex min-w-0 items-center gap-2.5">
           {currentNode.category && (
-            <span className="shrink-0 text-amber-400">{currentNode.category}</span>
+            <span className="font-mono-meta shrink-0 text-amber-400">{currentNode.category}</span>
           )}
-          <span className="truncate text-zinc-600">{prettifyTraceToken(tracePill)}</span>
+          <span className="truncate text-zinc-500">{prettifyTraceToken(tracePill)}</span>
+          {eraBonus && (
+            <span className="font-mono-meta hidden sm:inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-400/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
+              +{eraBonus.delta}% {eraBonus.label}
+            </span>
+          )}
         </div>
-        <button
-          onClick={onToggleCausality}
-          className="inline-flex shrink-0 items-center gap-1 border border-white/15 bg-white/5 backdrop-blur-sm px-2 py-1 text-[9px] tracking-[0.24em] text-zinc-400 transition-all hover:border-amber-400/60 hover:text-amber-300 hover:shadow-[0_0_10px_rgba(251,191,36,0.2)]"
-        >
-          Trace
-          {showCausality ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {(metCast.length > 0 || keepsakes.length > 0) && (
+            <button
+              onClick={() => {
+                sfx.click();
+                setShowCircle((v) => !v);
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[9px] tracking-[0.18em] transition-all ${
+                showCircle
+                  ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-200'
+                  : 'border-white/15 bg-white/5 text-zinc-400 hover:border-cyan-400/50 hover:text-cyan-200'
+              }`}
+            >
+              <Users className="h-3 w-3" />
+              <span>Circle</span>
+              <span className="font-mono-meta text-[9px] text-cyan-300">
+                {metCast.length}/{keepsakes.length}
+              </span>
+            </button>
+          )}
+          <button
+            onClick={onToggleCausality}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/15 bg-white/5 backdrop-blur-sm px-2 py-1 text-[9px] tracking-[0.2em] text-zinc-400 transition-all hover:border-amber-400/60 hover:text-amber-300"
+          >
+            Trace
+            {showCausality ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
+        </div>
       </div>
+
+      {showCircle && (metCast.length > 0 || keepsakes.length > 0) && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="mb-2 shrink-0 rounded-xl border border-cyan-400/30 bg-cyan-950/35 backdrop-blur-md px-3 py-2.5 space-y-2.5"
+        >
+          {metCast.length > 0 && (
+            <div>
+              <p className="font-mono-meta text-[9px] uppercase tracking-[0.22em] text-cyan-300 mb-1.5">
+                Living Cast ({metCast.length})
+              </p>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {metCast.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-start gap-2 rounded-lg border border-white/10 bg-black/40 px-2.5 py-2"
+                  >
+                    <div
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-gradient-to-br text-[11px] font-bold ${member.avatarHue}`}
+                    >
+                      {member.name[0]}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-white">{member.name}</span>
+                        <div className="flex gap-0.5 shrink-0">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <span
+                              key={i}
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                i < member.bond ? 'bg-amber-400' : 'bg-zinc-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="font-mono-meta text-[9px] uppercase tracking-[0.14em] text-zinc-500">
+                        {member.roleLabel} · {member.status}
+                      </div>
+                      {member.lastMoment && (
+                        <p className="font-prose mt-0.5 line-clamp-1 text-[11px] italic text-zinc-400">
+                          {member.lastMoment}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {keepsakes.length > 0 && (
+            <div>
+              <p className="font-mono-meta text-[9px] uppercase tracking-[0.22em] text-amber-300 mb-1.5">
+                Keepsakes ({keepsakes.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {keepsakes.map((ks) => (
+                  <span
+                    key={ks.id}
+                    title={`${ks.story} (+${ks.bonusChance}% on ${ks.bonusCategory} leaps)`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[11px] text-amber-200"
+                  >
+                    <Sparkles className="h-3 w-3 text-amber-300" />
+                    <span>{ks.name}</span>
+                    <span className="font-mono-meta text-[9px] text-amber-400">+{ks.bonusChance}%</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
 
       {showCausality && (
         <motion.div
@@ -534,7 +699,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
             <div
               onClick={handleSkipTyping}
               title="Click to reveal full text"
-              className="min-h-0 overflow-y-auto border border-white/10 bg-black/40 backdrop-blur-md px-3 py-3 lg:px-4 shadow-[inset_0_0_20px_rgba(0,0,0,0.5)] cursor-pointer"
+              className="min-h-0 overflow-y-auto rounded-xl border border-white/10 bg-black/40 backdrop-blur-md px-4 py-3.5 shadow-[inset_0_0_20px_rgba(0,0,0,0.45)] cursor-pointer"
             >
               <AnimatePresence mode="wait">
                 <motion.div
@@ -545,11 +710,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   transition={{ duration: 0.3 }}
                 >
                   {currentNode.title && (
-                    <h3 className="mb-1 text-base font-bold text-amber-400 md:text-lg">
+                    <h3 className="font-display mb-1.5 text-lg font-bold text-amber-300 md:text-xl">
                       {currentNode.title}
                     </h3>
                   )}
-                  <p className="text-[14px] leading-[1.7] text-zinc-200 md:text-[15px]">
+                  <p className="font-prose text-[16px] leading-[1.78] text-zinc-100 md:text-[17px]">
                     <TypewriterText
                       key={currentNode.id}
                       text={currentNode.description}
@@ -557,6 +722,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                       onComplete={handleTypingComplete}
                     />
                   </p>
+                  {castNarrativeNote && (
+                    <p className="font-prose mt-3 border-l-2 border-cyan-400/35 pl-3 text-[13px] italic leading-relaxed text-zinc-400">
+                      {castNarrativeNote}
+                    </p>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -577,13 +747,13 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.12 }}
-                className="hidden min-h-0 overflow-y-auto border border-white/10 bg-black/40 backdrop-blur-md shadow-[inset_0_0_20px_rgba(0,0,0,0.5)] px-2 py-2 sm:px-3 lg:block"
+                className="hidden min-h-0 overflow-y-auto rounded-xl border border-white/10 bg-black/40 backdrop-blur-md shadow-[inset_0_0_20px_rgba(0,0,0,0.45)] px-3 py-2.5 lg:block"
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <p className="text-[11px] uppercase tracking-[0.28em] text-zinc-500">
+                  <p className="font-mono-meta text-[10px] uppercase tracking-[0.24em] text-zinc-500">
                     Choose your path
                   </p>
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-600">
+                  <p className="font-mono-meta text-[10px] uppercase tracking-[0.18em] text-zinc-600">
                     Keys A–{String.fromCharCode(64 + choiceCount)} · {choiceCount} options
                   </p>
                 </div>
@@ -629,11 +799,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 transition={{ duration: 0.3 }}
               >
                 {currentNode.title && (
-                  <h3 className="mb-1 text-base font-bold text-amber-400 md:text-lg">
+                  <h3 className="font-display mb-1.5 text-lg font-bold text-amber-300 md:text-xl">
                     {currentNode.title}
                   </h3>
                 )}
-                <p className="text-[15px] leading-[1.7] text-zinc-200 md:text-base">
+                <p className="font-prose text-[16px] leading-[1.8] text-zinc-100 md:text-[18px]">
                   <TypewriterText
                     key={currentNode.id}
                     text={currentNode.description}
@@ -641,6 +811,11 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     onComplete={handleTypingComplete}
                   />
                 </p>
+                {castNarrativeNote && (
+                  <p className="font-prose mt-3 border-l-2 border-cyan-400/35 pl-3 text-sm italic leading-relaxed text-zinc-400">
+                    {castNarrativeNote}
+                  </p>
+                )}
               </motion.div>
             </AnimatePresence>
           </div>

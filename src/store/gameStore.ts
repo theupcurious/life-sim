@@ -3,7 +3,7 @@ import type { StoryNode, GameState, Character, CharacterInput, GameView } from '
 import * as storyGenerator from '@/data/storyGenerator';
 import { getCityGameplayProfile } from '@/data/cityProfiles';
 import { generateLifeSummary, getLifeEpithet, getReplayabilitySnapshot } from '@/lib/lifeSummary';
-import { setSoundEnabled } from '@/lib/sound';
+import { setSoundEnabled, sfx } from '@/lib/sound';
 import { musicEngine } from '@/lib/music';
 import {
   checkStatEvent,
@@ -12,6 +12,19 @@ import {
   type RiskRollResult,
   type StatEvent,
 } from '@/lib/riskEngine';
+import {
+  generateInitialCast,
+  getClosestCastMember,
+  updateCastForStep,
+  type CastMember,
+} from '@/lib/castEngine';
+import { checkEarnedKeepsake, type Keepsake } from '@/lib/keepsakes';
+import { checkEraActionPrompt, type EraActionPrompt, type EraBonus } from '@/lib/eraActions';
+import {
+  loadDiscoveryJournal,
+  recordCompletedLifeInJournal,
+  type DiscoveryJournalData,
+} from '@/lib/discoveryJournal';
 
 const ACTIVE_RUN_STORAGE_KEY = 'if-lifesim-active-run-v1';
 const ARCHIVE_STORAGE_KEY = 'if-lifesim-archive-v1';
@@ -44,10 +57,15 @@ const EMPTY_FATE_STATS: FateStats = {
 export type NodeSnapshot = {
   character: Character;
   lifeState: GameLifeState;
+  cast?: CastMember[];
+  keepsakes?: Keepsake[];
+  triggeredEraAges?: number[];
+  eraBonus?: EraBonus | null;
 };
 
 export type ArchivedLife = {
   id: string;
+  runId?: string;
   completedAt: string;
   name: string;
   gender: Character['gender'];
@@ -66,6 +84,8 @@ export type ArchivedLife = {
   visitedCount: number;
   totalNodes: number;
   isAlternateTimeline?: boolean;
+  keepsakeNames?: string[];
+  closestBond?: { name: string; roleLabel: string; bond: number } | null;
 };
 
 type LocalLifeArc =
@@ -204,6 +224,15 @@ interface GameStore extends GameState {
   queuedStatEvent: StatEvent | null;
   triggeredStatEvents: string[];
   fateStats: FateStats;
+  cast: CastMember[];
+  keepsakes: Keepsake[];
+  recentKeepsake: Keepsake | null;
+  activeEraAction: EraActionPrompt | null;
+  queuedEraAction: EraActionPrompt | null;
+  triggeredEraAges: number[];
+  eraBonus: EraBonus | null;
+  originalTimeline: ArchivedLife | null;
+  discoveryJournal: DiscoveryJournalData;
   
   // Actions
   startGame: () => void;
@@ -213,6 +242,8 @@ interface GameStore extends GameState {
   makeChoice: (choiceId: string) => void;
   dismissRoll: () => void;
   resolveStatEvent: (optionId: string) => void;
+  resolveEraAction: (optionId: string) => void;
+  dismissRecentKeepsake: () => void;
   navigateToNode: (nodeId: string) => void;
   toggleReliveMode: () => void;
   enterReliveMode: () => void;
@@ -672,9 +703,22 @@ const cloneLifeState = (lifeState: GameLifeState): GameLifeState => {
   } as GameLifeState;
 };
 
-const createSnapshot = (character: Character, lifeState: GameLifeState): NodeSnapshot => ({
+const cloneCast = (cast: CastMember[]): CastMember[] => cast.map((m) => ({ ...m }));
+
+const createSnapshot = (
+  character: Character,
+  lifeState: GameLifeState,
+  cast?: CastMember[],
+  keepsakes?: Keepsake[],
+  triggeredEraAges?: number[],
+  eraBonus?: EraBonus | null,
+): NodeSnapshot => ({
   character: cloneCharacter(character),
   lifeState: cloneLifeState(lifeState),
+  cast: cast ? cloneCast(cast) : undefined,
+  keepsakes: keepsakes ? keepsakes.map((k) => ({ ...k })) : undefined,
+  triggeredEraAges: triggeredEraAges ? [...triggeredEraAges] : undefined,
+  eraBonus: eraBonus ? { ...eraBonus } : null,
 });
 
 const createRunId = () => `life-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -690,6 +734,11 @@ type PersistedActiveRun = {
   madeDecisions: [string, string][];
   nodeSnapshots: Record<string, NodeSnapshot>;
   exploredChoices: Record<string, string[]>;
+  cast?: CastMember[];
+  keepsakes?: Keepsake[];
+  triggeredEraAges?: number[];
+  eraBonus?: EraBonus | null;
+  originalTimeline?: ArchivedLife | null;
 };
 
 const readSoundPreference = (): boolean => {
@@ -770,16 +819,20 @@ const buildArchivedLife = (
   nodes: StoryNode[],
   visitedNodes: Set<string>,
   existingArchive: ArchivedLife[],
+  cast: CastMember[] = [],
+  keepsakes: Keepsake[] = [],
 ): ArchivedLife => {
   const visitedNodeList = nodes.filter((n) => visitedNodes.has(n.id));
   const lifeQuality = Math.round(((character.health + character.money + character.happiness) / 3) * 20);
   const snapshot = getReplayabilitySnapshot(lifeState);
-  const summary = generateLifeSummary(character, visitedNodeList, lifeQuality, lifeState);
+  const summary = generateLifeSummary(character, visitedNodeList, lifeQuality, lifeState, { cast, keepsakes });
   const epithet = getLifeEpithet(character, lifeState, lifeQuality);
   const isAlternateTimeline = existingArchive.some((item) => item.id.startsWith(`${runId}:`));
+  const closest = getClosestCastMember(cast);
 
   return {
     id: `${runId}:${Date.now()}`,
+    runId,
     completedAt: new Date().toISOString(),
     name: character.name,
     gender: character.gender,
@@ -798,6 +851,8 @@ const buildArchivedLife = (
     visitedCount: visitedNodes.size,
     totalNodes: nodes.length,
     isAlternateTimeline,
+    keepsakeNames: keepsakes.map((k) => k.name),
+    closestBond: closest ? { name: closest.name, roleLabel: closest.roleLabel, bond: closest.bond } : null,
   };
 };
 
@@ -805,6 +860,8 @@ const initialSoundEnabled = readSoundPreference();
 setSoundEnabled(initialSoundEnabled);
 const initialMusicEnabled = readMusicPreference();
 musicEngine.setEnabled(initialMusicEnabled);
+const initialArchive = readArchive();
+const initialJournal = loadDiscoveryJournal(initialArchive);
 
 const useGameStore = create<GameStore>((set, get) => ({
   // Initial state
@@ -850,7 +907,7 @@ const useGameStore = create<GameStore>((set, get) => ({
   exploredChoices: {},
   lastStatDelta: null,
   hasSavedRun: readSavedRun() !== null,
-  archivedLives: readArchive(),
+  archivedLives: initialArchive,
   soundEnabled: initialSoundEnabled,
   musicEnabled: initialMusicEnabled,
   pendingRoll: null,
@@ -858,6 +915,15 @@ const useGameStore = create<GameStore>((set, get) => ({
   queuedStatEvent: null,
   triggeredStatEvents: [],
   fateStats: { ...EMPTY_FATE_STATS },
+  cast: [],
+  keepsakes: [],
+  recentKeepsake: null,
+  activeEraAction: null,
+  queuedEraAction: null,
+  triggeredEraAges: [],
+  eraBonus: null,
+  originalTimeline: null,
+  discoveryJournal: initialJournal,
 
   // Start a new game - go to character creation
   startGame: () => {
@@ -879,8 +945,9 @@ const useGameStore = create<GameStore>((set, get) => ({
       visited: n.id === 'start',
     }));
     const runId = createRunId();
+    const initialCast = generateInitialCast(character);
     const nodeSnapshots: Record<string, NodeSnapshot> = {
-      start: createSnapshot(character, lifeState),
+      start: createSnapshot(character, lifeState, initialCast, [], [], null),
     };
     const exploredChoices: Record<string, string[]> = {};
 
@@ -895,6 +962,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       madeDecisions: [],
       nodeSnapshots,
       exploredChoices,
+      cast: initialCast,
+      keepsakes: [],
+      triggeredEraAges: [],
+      eraBonus: null,
+      originalTimeline: null,
     });
 
     set({
@@ -914,6 +986,14 @@ const useGameStore = create<GameStore>((set, get) => ({
       queuedStatEvent: null,
       triggeredStatEvents: [],
       fateStats: { ...EMPTY_FATE_STATS },
+      cast: initialCast,
+      keepsakes: [],
+      recentKeepsake: null,
+      activeEraAction: null,
+      queuedEraAction: null,
+      triggeredEraAges: [],
+      eraBonus: null,
+      originalTimeline: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -934,8 +1014,9 @@ const useGameStore = create<GameStore>((set, get) => ({
       visited: n.id === 'start',
     }));
     const runId = createRunId();
+    const initialCast = generateInitialCast(character);
     const nodeSnapshots: Record<string, NodeSnapshot> = {
-      start: createSnapshot(character, lifeState),
+      start: createSnapshot(character, lifeState, initialCast, [], [], null),
     };
     const exploredChoices: Record<string, string[]> = {};
 
@@ -950,6 +1031,11 @@ const useGameStore = create<GameStore>((set, get) => ({
       madeDecisions: [],
       nodeSnapshots,
       exploredChoices,
+      cast: initialCast,
+      keepsakes: [],
+      triggeredEraAges: [],
+      eraBonus: null,
+      originalTimeline: null,
     });
 
     set({
@@ -969,6 +1055,14 @@ const useGameStore = create<GameStore>((set, get) => ({
       queuedStatEvent: null,
       triggeredStatEvents: [],
       fateStats: { ...EMPTY_FATE_STATS },
+      cast: initialCast,
+      keepsakes: [],
+      recentKeepsake: null,
+      activeEraAction: null,
+      queuedEraAction: null,
+      triggeredEraAges: [],
+      eraBonus: null,
+      originalTimeline: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -985,6 +1079,10 @@ const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
 
+    const restoredCast = saved.cast && saved.cast.length > 0
+      ? saved.cast
+      : generateInitialCast(saved.character);
+
     set({
       runId: saved.runId || createRunId(),
       character: saved.character,
@@ -1000,6 +1098,14 @@ const useGameStore = create<GameStore>((set, get) => ({
       pendingRoll: null,
       activeStatEvent: null,
       queuedStatEvent: null,
+      cast: restoredCast,
+      keepsakes: saved.keepsakes ?? [],
+      recentKeepsake: null,
+      activeEraAction: null,
+      queuedEraAction: null,
+      triggeredEraAges: saved.triggeredEraAges ?? [],
+      eraBonus: saved.eraBonus ?? null,
+      originalTimeline: saved.originalTimeline ?? null,
       isReliveMode: false,
       gameStarted: true,
       gameEnded: false,
@@ -1017,8 +1123,13 @@ const useGameStore = create<GameStore>((set, get) => ({
     if (!choice) return;
 
     // Evaluate whether this choice is a risky push-your-luck bet
-    const riskProfile = evaluateChoiceRisk(choice, currentNode, state.character);
+    const riskProfile = evaluateChoiceRisk(choice, currentNode, state.character, {
+      cast: state.cast,
+      keepsakes: state.keepsakes,
+      eraBonus: state.eraBonus,
+    });
     const rollResult = riskProfile ? resolveRiskRoll(riskProfile, choice, state.character) : null;
+    const nextEraBonus = riskProfile ? null : state.eraBonus;
 
     // Update character based on choice effects + any risk roll bonus/penalty
     const newCharacter = cloneCharacter(state.character);
@@ -1076,7 +1187,23 @@ const useGameStore = create<GameStore>((set, get) => ({
       nextNode.age,
       choice,
     );
+    const prevAge = state.character.age;
     newCharacter.age = nextNode.age;
+
+    const nextCast = updateCastForStep(state.cast, currentNode, choice, nextNode.age, newCharacter);
+    const relocated = Boolean(choice.effects.location && choice.effects.location !== state.character.location);
+    const earnedKeepsake = checkEarnedKeepsake(state.keepsakes, {
+      year: nextNode.year,
+      age: nextNode.age,
+      node: nextNode,
+      choice,
+      wasCriticalRoll: rollResult?.outcome === 'critical',
+      relocated,
+    });
+    const nextKeepsakes = earnedKeepsake ? [...state.keepsakes, earnedKeepsake] : state.keepsakes;
+    if (earnedKeepsake) {
+      sfx.milestone();
+    }
 
     // Record the decision
     const newDecisions = new Map(state.madeDecisions);
@@ -1108,10 +1235,39 @@ const useGameStore = create<GameStore>((set, get) => ({
     });
     const appendedGraph = appendGeneratedChapter(visitedGraphNodes, appendedNodes);
 
+    // Check if hitting 0 or 5 triggers a Crisis or Breakthrough event
+    const isEnd = nextNode.type === 'end';
+    const statEvent = isEnd ? null : checkStatEvent(state.character, newCharacter, nextNode, state.triggeredStatEvents);
+    const nextTriggeredEvents = statEvent
+      ? uniqueStrings([...state.triggeredStatEvents, statEvent.id])
+      : state.triggeredStatEvents;
+
+    // Check between-chapter Era Action milestone
+    const eraPrompt = isEnd
+      ? null
+      : checkEraActionPrompt(prevAge, nextNode.age, newCharacter, nextCast, state.triggeredEraAges);
+    const nextTriggeredEraAges = eraPrompt
+      ? [...state.triggeredEraAges, eraPrompt.milestoneAge]
+      : state.triggeredEraAges;
+
     const newNodeSnapshots: Record<string, NodeSnapshot> = {
       ...state.nodeSnapshots,
-      [currentNode.id]: state.nodeSnapshots[currentNode.id] ?? createSnapshot(state.character, state.lifeState),
-      [choice.nextNodeId]: createSnapshot(newCharacter, newLifeState),
+      [currentNode.id]: state.nodeSnapshots[currentNode.id] ?? createSnapshot(
+        state.character,
+        state.lifeState,
+        state.cast,
+        state.keepsakes,
+        state.triggeredEraAges,
+        state.eraBonus,
+      ),
+      [choice.nextNodeId]: createSnapshot(
+        newCharacter,
+        newLifeState,
+        nextCast,
+        nextKeepsakes,
+        nextTriggeredEraAges,
+        nextEraBonus,
+      ),
     };
 
     const lastStatDelta: StatDelta | null =
@@ -1124,9 +1280,10 @@ const useGameStore = create<GameStore>((set, get) => ({
           }
         : null;
 
-    // Check if game ended
-    const isEnd = nextNode.type === 'end';
     let archivedLives = state.archivedLives;
+    let originalTimeline = state.originalTimeline;
+    let discoveryJournal = state.discoveryJournal;
+
     if (isEnd) {
       const archived = buildArchivedLife(
         state.runId || createRunId(),
@@ -1135,8 +1292,20 @@ const useGameStore = create<GameStore>((set, get) => ({
         appendedGraph.nodes,
         newVisitedNodes,
         state.archivedLives,
+        nextCast,
+        nextKeepsakes,
       );
       archivedLives = [archived, ...state.archivedLives].slice(0, 30);
+      if (!originalTimeline) {
+        originalTimeline = archived;
+      }
+      discoveryJournal = recordCompletedLifeInJournal(
+        state.discoveryJournal,
+        archived,
+        nextKeepsakes,
+        nextTriggeredEvents,
+        nextFateStats,
+      );
       saveArchive(archivedLives);
       saveActiveRun(null);
     } else {
@@ -1151,14 +1320,13 @@ const useGameStore = create<GameStore>((set, get) => ({
         madeDecisions: Array.from(newDecisions.entries()),
         nodeSnapshots: newNodeSnapshots,
         exploredChoices: newExploredChoices,
+        cast: nextCast,
+        keepsakes: nextKeepsakes,
+        triggeredEraAges: nextTriggeredEraAges,
+        eraBonus: nextEraBonus,
+        originalTimeline,
       });
     }
-
-    // Check if hitting 0 or 5 triggers a Crisis or Breakthrough event
-    const statEvent = checkStatEvent(state.character, newCharacter, nextNode, state.triggeredStatEvents);
-    const nextTriggeredEvents = statEvent
-      ? uniqueStrings([...state.triggeredStatEvents, statEvent.id])
-      : state.triggeredStatEvents;
 
     set({
       character: newCharacter,
@@ -1175,7 +1343,16 @@ const useGameStore = create<GameStore>((set, get) => ({
       activeStatEvent: isEnd ? null : (rollResult ? null : statEvent),
       queuedStatEvent: isEnd ? null : (rollResult ? statEvent : null),
       triggeredStatEvents: nextTriggeredEvents,
+      activeEraAction: isEnd ? null : (!rollResult && !statEvent ? eraPrompt : null),
+      queuedEraAction: isEnd ? null : (rollResult || statEvent ? eraPrompt : null),
+      triggeredEraAges: nextTriggeredEraAges,
+      eraBonus: nextEraBonus,
+      cast: nextCast,
+      keepsakes: nextKeepsakes,
+      recentKeepsake: earnedKeepsake ?? state.recentKeepsake,
       fateStats: nextFateStats,
+      originalTimeline,
+      discoveryJournal,
       archivedLives,
       hasSavedRun: !isEnd,
       gameEnded: isEnd,
@@ -1185,10 +1362,14 @@ const useGameStore = create<GameStore>((set, get) => ({
 
   dismissRoll: () => {
     const state = get();
+    const nextStatEvent = state.queuedStatEvent ?? state.activeStatEvent;
+    const nextEraAction = !nextStatEvent ? (state.queuedEraAction ?? state.activeEraAction) : state.activeEraAction;
     set({
       pendingRoll: null,
-      activeStatEvent: state.queuedStatEvent ?? state.activeStatEvent,
+      activeStatEvent: nextStatEvent,
       queuedStatEvent: null,
+      activeEraAction: nextEraAction,
+      queuedEraAction: nextStatEvent ? state.queuedEraAction : null,
     });
   },
 
@@ -1247,6 +1428,18 @@ const useGameStore = create<GameStore>((set, get) => ({
     const moneyDelta = newCharacter.money - state.character.money;
     const happinessDelta = newCharacter.happiness - state.character.happiness;
 
+    const currentNode = state.getCurrentNode();
+    const earnedKeepsake = checkEarnedKeepsake(state.keepsakes, {
+      year: currentNode?.year ?? newCharacter.birthYear + newCharacter.age,
+      age: newCharacter.age,
+      eventKind: event.kind,
+      wasCriticalRoll: eventRoll?.outcome === 'critical',
+    });
+    const nextKeepsakes = earnedKeepsake ? [...state.keepsakes, earnedKeepsake] : state.keepsakes;
+    if (earnedKeepsake) {
+      sfx.milestone();
+    }
+
     const nextFateStats: FateStats = {
       ...state.fateStats,
       crisesSurvived: state.fateStats.crisesSurvived + (event.kind === 'crisis' ? 1 : 0),
@@ -1258,7 +1451,14 @@ const useGameStore = create<GameStore>((set, get) => ({
 
     const newNodeSnapshots: Record<string, NodeSnapshot> = {
       ...state.nodeSnapshots,
-      [state.currentNodeId]: createSnapshot(newCharacter, state.lifeState),
+      [state.currentNodeId]: createSnapshot(
+        newCharacter,
+        state.lifeState,
+        state.cast,
+        nextKeepsakes,
+        state.triggeredEraAges,
+        state.eraBonus,
+      ),
     };
 
     saveActiveRun({
@@ -1272,12 +1472,21 @@ const useGameStore = create<GameStore>((set, get) => ({
       madeDecisions: Array.from(state.madeDecisions.entries()),
       nodeSnapshots: newNodeSnapshots,
       exploredChoices: state.exploredChoices,
+      cast: state.cast,
+      keepsakes: nextKeepsakes,
+      triggeredEraAges: state.triggeredEraAges,
+      eraBonus: state.eraBonus,
+      originalTimeline: state.originalTimeline,
     });
 
     set({
       character: newCharacter,
       nodeSnapshots: newNodeSnapshots,
+      keepsakes: nextKeepsakes,
+      recentKeepsake: earnedKeepsake ?? state.recentKeepsake,
       activeStatEvent: null,
+      activeEraAction: !eventRoll ? (state.queuedEraAction ?? state.activeEraAction) : state.activeEraAction,
+      queuedEraAction: !eventRoll ? null : state.queuedEraAction,
       pendingRoll: eventRoll,
       fateStats: nextFateStats,
       lastStatDelta:
@@ -1290,6 +1499,170 @@ const useGameStore = create<GameStore>((set, get) => ({
             }
           : state.lastStatDelta,
     });
+  },
+
+  resolveEraAction: (optionId: string) => {
+    const state = get();
+    const prompt = state.activeEraAction;
+    if (!prompt) return;
+
+    if (optionId === 'skip') {
+      sfx.click();
+      set({ activeEraAction: null });
+      return;
+    }
+
+    const option = prompt.options.find((opt) => opt.id === optionId);
+    if (!option) return;
+
+    const newCharacter = cloneCharacter(state.character);
+    let eventRoll: RiskRollResult | null = null;
+    let appliedEffects = option.effects;
+
+    if (option.riskChance !== undefined) {
+      const roll = Math.floor(Math.random() * 100) + 1;
+      const success = roll <= option.riskChance;
+      appliedEffects = success
+        ? (option.riskSuccessEffects ?? option.effects)
+        : (option.riskFailEffects ?? option.effects);
+
+      eventRoll = {
+        id: `era-roll-${option.id}-${Date.now()}`,
+        choiceId: option.id,
+        choiceText: option.label,
+        chance: option.riskChance,
+        roll,
+        outcome: success ? (roll <= Math.max(8, Math.floor(option.riskChance * 0.25)) ? 'critical' : 'success') : 'setback',
+        tier: 'Calculated Bet',
+        headline: success ? 'SEASONAL DIVIDEND' : 'MISSED VENTURE',
+        narrative: success
+          ? 'Your quiet bet compounded smoothly over those unhurried years.'
+          : 'The side venture stumbled, trimming your savings before the next turn.',
+        modifiers: [],
+        statDelta: {
+          health: appliedEffects.health,
+          money: appliedEffects.money,
+          happiness: appliedEffects.happiness,
+        },
+        nextNodeId: state.currentNodeId,
+      };
+    } else {
+      sfx.continue();
+    }
+
+    if (appliedEffects.health !== undefined) {
+      newCharacter.health = clampStat(newCharacter.health + appliedEffects.health);
+    }
+    if (appliedEffects.money !== undefined) {
+      newCharacter.money = clampStat(newCharacter.money + appliedEffects.money);
+    }
+    if (appliedEffects.happiness !== undefined) {
+      newCharacter.happiness = clampStat(newCharacter.happiness + appliedEffects.happiness);
+    }
+
+    let nextCast = state.cast;
+    if (option.boostCast) {
+      let boosted = 0;
+      nextCast = state.cast.map((m) => {
+        if (m.status === 'unmet' || m.status === 'passed') return m;
+        if (option.eraBonus && m.role === 'mentor') {
+          const bond = Math.min(5, m.bond + 1);
+          return {
+            ...m,
+            bond,
+            status: bond >= 3 ? 'close' : 'strained',
+            lastMoment: 'Encouraged your disciplined evenings of study and craft.',
+          };
+        }
+        if (!option.eraBonus && boosted < 2) {
+          boosted++;
+          const bond = Math.min(5, m.bond + 1);
+          return {
+            ...m,
+            bond,
+            status: bond >= 3 ? 'close' : 'strained',
+            lastMoment: 'Shared a quiet dinner that closed the distance between you.',
+          };
+        }
+        return m;
+      });
+    } else if (option.strainPartner) {
+      nextCast = state.cast.map((m) => {
+        if (m.role !== 'partner' || m.status === 'unmet' || m.status === 'passed') return m;
+        const bond = Math.max(0, m.bond - 1);
+        return {
+          ...m,
+          bond,
+          status: bond >= 3 ? 'close' : bond >= 1 ? 'strained' : 'estranged',
+          lastMoment: 'Felt the long absences during those relentless overtime months.',
+        };
+      });
+    }
+
+    const nextEraBonus = option.eraBonus ?? state.eraBonus;
+    const healthDelta = newCharacter.health - state.character.health;
+    const moneyDelta = newCharacter.money - state.character.money;
+    const happinessDelta = newCharacter.happiness - state.character.happiness;
+
+    const nextFateStats: FateStats = {
+      ...state.fateStats,
+      gamblesWon: state.fateStats.gamblesWon + (eventRoll && eventRoll.outcome !== 'setback' ? 1 : 0),
+      gamblesLost: state.fateStats.gamblesLost + (eventRoll && eventRoll.outcome === 'setback' ? 1 : 0),
+      criticals: state.fateStats.criticals + (eventRoll && eventRoll.outcome === 'critical' ? 1 : 0),
+    };
+
+    const newNodeSnapshots: Record<string, NodeSnapshot> = {
+      ...state.nodeSnapshots,
+      [state.currentNodeId]: createSnapshot(
+        newCharacter,
+        state.lifeState,
+        nextCast,
+        state.keepsakes,
+        state.triggeredEraAges,
+        nextEraBonus,
+      ),
+    };
+
+    saveActiveRun({
+      runId: state.runId || createRunId(),
+      character: newCharacter,
+      lifeState: state.lifeState,
+      nodes: state.nodes,
+      connections: state.connections,
+      currentNodeId: state.currentNodeId,
+      visitedNodes: Array.from(state.visitedNodes),
+      madeDecisions: Array.from(state.madeDecisions.entries()),
+      nodeSnapshots: newNodeSnapshots,
+      exploredChoices: state.exploredChoices,
+      cast: nextCast,
+      keepsakes: state.keepsakes,
+      triggeredEraAges: state.triggeredEraAges,
+      eraBonus: nextEraBonus,
+      originalTimeline: state.originalTimeline,
+    });
+
+    set({
+      character: newCharacter,
+      cast: nextCast,
+      eraBonus: nextEraBonus,
+      nodeSnapshots: newNodeSnapshots,
+      activeEraAction: null,
+      pendingRoll: eventRoll,
+      fateStats: nextFateStats,
+      lastStatDelta:
+        healthDelta !== 0 || moneyDelta !== 0 || happinessDelta !== 0
+          ? {
+              health: healthDelta || undefined,
+              money: moneyDelta || undefined,
+              happiness: happinessDelta || undefined,
+              nodeId: state.currentNodeId,
+            }
+          : state.lastStatDelta,
+    });
+  },
+
+  dismissRecentKeepsake: () => {
+    set({ recentKeepsake: null });
   },
 
   // Navigate to a specific node (for normal advance or relive mode)
@@ -1307,19 +1680,47 @@ const useGameStore = create<GameStore>((set, get) => ({
       if (!isCurrentNode && !isNextNode) return;
     }
 
+    const prevAge = state.character.age;
     let newCharacter: Character;
     let newLifeState: GameLifeState;
+    let nextCast: CastMember[];
+    let nextKeepsakes: Keepsake[];
+    let nextTriggeredEraAges: number[];
+    let nextEraBonus: EraBonus | null;
+    let earnedKeepsake: Keepsake | null = null;
+    let eraPrompt: EraActionPrompt | null = null;
+
+    const isEnd = node.type === 'end';
 
     if (state.isReliveMode && state.nodeSnapshots[nodeId]) {
-      // Truly rewind character stats, occupation, location, and lifeState to this node!
+      // Truly rewind character stats, occupation, location, lifeState, cast, and keepsakes to this node!
       const restored = state.nodeSnapshots[nodeId];
       newCharacter = cloneCharacter(restored.character);
       newCharacter.age = node.age;
       newLifeState = cloneLifeState(restored.lifeState);
+      nextCast = restored.cast ? cloneCast(restored.cast) : cloneCast(state.cast);
+      nextKeepsakes = restored.keepsakes ? restored.keepsakes.map((k) => ({ ...k })) : state.keepsakes;
+      nextTriggeredEraAges = restored.triggeredEraAges ? [...restored.triggeredEraAges] : state.triggeredEraAges;
+      nextEraBonus = restored.eraBonus !== undefined ? restored.eraBonus : state.eraBonus;
     } else {
       newCharacter = cloneCharacter(state.character);
       newCharacter.age = node.age;
       newLifeState = state.lifeState;
+      nextCast = updateCastForStep(state.cast, node, null, node.age, newCharacter);
+      earnedKeepsake = !state.isReliveMode
+        ? checkEarnedKeepsake(state.keepsakes, { year: node.year, age: node.age, node })
+        : null;
+      nextKeepsakes = earnedKeepsake ? [...state.keepsakes, earnedKeepsake] : state.keepsakes;
+      if (earnedKeepsake) {
+        sfx.milestone();
+      }
+      eraPrompt = !isEnd && !state.isReliveMode
+        ? checkEraActionPrompt(prevAge, node.age, newCharacter, nextCast, state.triggeredEraAges)
+        : null;
+      nextTriggeredEraAges = eraPrompt
+        ? [...state.triggeredEraAges, eraPrompt.milestoneAge]
+        : state.triggeredEraAges;
+      nextEraBonus = state.eraBonus;
     }
 
     // Mark node as visited
@@ -1332,11 +1733,20 @@ const useGameStore = create<GameStore>((set, get) => ({
 
     const newNodeSnapshots: Record<string, NodeSnapshot> = {
       ...state.nodeSnapshots,
-      [nodeId]: state.nodeSnapshots[nodeId] ?? createSnapshot(newCharacter, newLifeState),
+      [nodeId]: state.nodeSnapshots[nodeId] ?? createSnapshot(
+        newCharacter,
+        newLifeState,
+        nextCast,
+        nextKeepsakes,
+        nextTriggeredEraAges,
+        nextEraBonus,
+      ),
     };
 
-    const isEnd = node.type === 'end';
     let archivedLives = state.archivedLives;
+    let originalTimeline = state.originalTimeline;
+    let discoveryJournal = state.discoveryJournal;
+
     if (isEnd && !state.isReliveMode) {
       const archived = buildArchivedLife(
         state.runId || createRunId(),
@@ -1345,8 +1755,20 @@ const useGameStore = create<GameStore>((set, get) => ({
         newNodes,
         newVisitedNodes,
         state.archivedLives,
+        nextCast,
+        nextKeepsakes,
       );
       archivedLives = [archived, ...state.archivedLives].slice(0, 30);
+      if (!originalTimeline) {
+        originalTimeline = archived;
+      }
+      discoveryJournal = recordCompletedLifeInJournal(
+        state.discoveryJournal,
+        archived,
+        nextKeepsakes,
+        state.triggeredStatEvents,
+        state.fateStats,
+      );
       saveArchive(archivedLives);
       saveActiveRun(null);
     } else if (!isEnd) {
@@ -1361,6 +1783,11 @@ const useGameStore = create<GameStore>((set, get) => ({
         madeDecisions: Array.from(state.madeDecisions.entries()),
         nodeSnapshots: newNodeSnapshots,
         exploredChoices: state.exploredChoices,
+        cast: nextCast,
+        keepsakes: nextKeepsakes,
+        triggeredEraAges: nextTriggeredEraAges,
+        eraBonus: nextEraBonus,
+        originalTimeline,
       });
     }
 
@@ -1371,10 +1798,19 @@ const useGameStore = create<GameStore>((set, get) => ({
       visitedNodes: newVisitedNodes,
       nodes: newNodes,
       nodeSnapshots: newNodeSnapshots,
+      cast: nextCast,
+      keepsakes: nextKeepsakes,
+      recentKeepsake: earnedKeepsake ?? null,
+      triggeredEraAges: nextTriggeredEraAges,
+      eraBonus: nextEraBonus,
       lastStatDelta: null,
       pendingRoll: null,
       activeStatEvent: null,
       queuedStatEvent: null,
+      activeEraAction: isEnd ? null : eraPrompt,
+      queuedEraAction: null,
+      originalTimeline,
+      discoveryJournal,
       archivedLives,
       hasSavedRun: !isEnd,
       isReliveMode: false,
@@ -1473,6 +1909,14 @@ const useGameStore = create<GameStore>((set, get) => ({
       queuedStatEvent: null,
       triggeredStatEvents: [],
       fateStats: { ...EMPTY_FATE_STATS },
+      cast: [],
+      keepsakes: [],
+      recentKeepsake: null,
+      activeEraAction: null,
+      queuedEraAction: null,
+      triggeredEraAges: [],
+      eraBonus: null,
+      originalTimeline: null,
       hasSavedRun: false,
       isReliveMode: false,
       gameStarted: false,

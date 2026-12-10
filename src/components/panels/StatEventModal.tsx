@@ -33,7 +33,7 @@ const StatEventModal: React.FC<StatEventModalProps> = ({ event, character, onRes
         initial={{ scale: 0.94, y: 18 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className={`w-full max-w-xl border bg-zinc-950/95 p-6 ${
+        className={`w-full max-w-xl rounded-2xl border bg-zinc-950/95 p-6 ${
           isCrisis
             ? 'border-red-500/70 shadow-[0_0_60px_rgba(239,68,68,0.28)]'
             : 'border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.25)]'
@@ -54,10 +54,10 @@ const StatEventModal: React.FC<StatEventModalProps> = ({ event, character, onRes
           </span>
         </div>
 
-        <h3 className="mt-4 text-xl font-bold uppercase tracking-[0.14em] text-white sm:text-2xl">
+        <h3 className="font-display mt-4 text-2xl font-bold text-white sm:text-3xl">
           {event.title}
         </h3>
-        <p className="mt-2 text-sm leading-6 text-zinc-300">{event.description}</p>
+        <p className="font-prose mt-2 text-base leading-relaxed text-zinc-300">{event.description}</p>
 
         <div className="mt-5 space-y-2.5">
           {event.options.map((option, idx) => {
@@ -78,7 +78,7 @@ const StatEventModal: React.FC<StatEventModalProps> = ({ event, character, onRes
                   sfx.choice();
                   onResolve(option.id);
                 }}
-                className={`w-full border p-3.5 text-left transition-all ${
+                className={`w-full rounded-xl border p-3.5 text-left transition-all ${
                   locked
                     ? 'cursor-not-allowed border-white/10 bg-white/[0.02] opacity-40'
                     : isCrisis

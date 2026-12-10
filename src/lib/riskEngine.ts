@@ -1,4 +1,7 @@
 import type { Character, Choice, StoryNode } from '@/types/game';
+import { getCastRiskModifier, type CastMember } from '@/lib/castEngine';
+import { getKeepsakeRiskModifier, type Keepsake } from '@/lib/keepsakes';
+import type { EraBonus } from '@/lib/eraActions';
 
 export type RiskTier = 'Calculated Bet' | 'Bold Leap' | 'Long Shot';
 
@@ -143,10 +146,17 @@ function detectFocusStat(choice: Choice, textBlob: string): 'health' | 'money' |
   return 'happiness';
 }
 
+export type RiskExtras = {
+  cast?: CastMember[];
+  keepsakes?: Keepsake[];
+  eraBonus?: EraBonus | null;
+};
+
 export function evaluateChoiceRisk(
   choice: Choice,
   node: StoryNode,
   character: Character,
+  extras?: RiskExtras,
 ): ChoiceRiskProfile | null {
   // Never turn childhood (under 14) choices into harsh gambles — keep early life approachable,
   // unless it explicitly has a stat trade-off.
@@ -233,6 +243,27 @@ export function evaluateChoiceRisk(
     modifiers.push({ label: 'High morale', delta: 6 });
   } else if (character.happiness <= 1) {
     modifiers.push({ label: 'Low morale', delta: -10 });
+  }
+
+  // Living Cast backing
+  if (extras?.cast?.length) {
+    const castMod = getCastRiskModifier(extras.cast, choice, node);
+    if (castMod) {
+      modifiers.push(castMod);
+    }
+  }
+
+  // Earned Keepsake bonus
+  if (extras?.keepsakes?.length) {
+    const ksMod = getKeepsakeRiskModifier(extras.keepsakes, choice, node);
+    if (ksMod) {
+      modifiers.push(ksMod);
+    }
+  }
+
+  // Era Action preparation bonus
+  if (extras?.eraBonus) {
+    modifiers.push({ label: extras.eraBonus.label, delta: extras.eraBonus.delta });
   }
 
   const totalDelta = modifiers.reduce((sum, m) => sum + m.delta, 0);

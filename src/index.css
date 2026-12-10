@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Share+Tech+Mono&family=Noto+Sans+JP:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -45,10 +45,22 @@
   
   body {
     background-color: hsl(25, 10%, 4%);
-    @apply text-white;
-    font-family: 'Share Tech Mono', 'Courier New', monospace;
+    @apply text-white antialiased;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overflow: hidden;
   }
+}
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-prose {
+  font-family: 'Newsreader', Georgia, serif;
+}
+
+.font-mono-meta {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 @layer components {
@@ -130,8 +142,8 @@
   
   /* Info Panel (Glassmorphism) */
   .info-panel {
-    @apply border border-white/15 backdrop-blur-xl bg-zinc-950/65 p-4 md:p-5;
-    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    @apply rounded-2xl border border-white/15 backdrop-blur-xl bg-zinc-950/65 p-4 md:p-5;
+    box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
   
   /* Stats Display */
@@ -162,7 +174,7 @@
   
   /* Button Styles */
   .game-button {
-    @apply px-6 py-3 border border-white/20 bg-white/5 text-white tracking-widest text-sm font-medium backdrop-blur-sm relative overflow-hidden;
+    @apply rounded-xl px-6 py-3 border border-white/20 bg-white/5 text-white tracking-widest text-sm font-medium backdrop-blur-sm relative overflow-hidden;
     @apply transition-all duration-300;
   }
   
@@ -184,13 +196,13 @@
   
   /* Choice Buttons */
   .choice-button {
-    @apply w-full p-4 border border-white/10 bg-black/40 backdrop-blur-md text-left relative overflow-hidden;
+    @apply w-full rounded-xl p-4 border border-white/10 bg-black/45 backdrop-blur-md text-left relative overflow-hidden;
     @apply transition-all duration-300;
   }
   
   .choice-button:hover {
     @apply border-amber-400/50 bg-amber-400/10;
-    box-shadow: 0 4px 20px rgba(251, 191, 36, 0.15), inset 4px 0 0 rgba(251, 191, 36, 0.5);
+    box-shadow: 0 4px 20px rgba(251, 191, 36, 0.15), inset 4px 0 0 rgba(251, 191, 36, 0.55);
     transform: translateX(4px);
   }
   
@@ -216,21 +228,21 @@
   
   /* Scrollbar Styling */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
   
   ::-webkit-scrollbar-track {
-    background: #000;
+    background: rgba(0, 0, 0, 0.3);
   }
   
   ::-webkit-scrollbar-thumb {
-    background: #333;
-    border: 1px solid #fff;
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 9999px;
   }
   
   ::-webkit-scrollbar-thumb:hover {
-    background: #555;
+    background: rgba(251, 191, 36, 0.45);
   }
 }
 
@@ -248,8 +260,8 @@
   }
   
   .glass-panel {
-    @apply bg-zinc-950/55 backdrop-blur-xl border border-white/15;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    @apply rounded-2xl bg-zinc-950/55 backdrop-blur-xl border border-white/15;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   }
 
   .mesh-bg {

@@ -1,26 +1,51 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, BookMarked, Volume2, VolumeX, Music, Trash2, X, Sparkles } from 'lucide-react';
+import { Play, BookMarked, Volume2, VolumeX, Music, Trash2, X, Sparkles, Compass } from 'lucide-react';
 import useGameStore from '@/store/gameStore';
 import { prettifyTraceToken } from '@/lib/lifeSummary';
+import { getJournalCompletion } from '@/lib/discoveryJournal';
+import DiscoveryJournalModal from '@/components/panels/DiscoveryJournalModal';
 import { sfx } from '@/lib/sound';
 
 interface TitleScreenProps {
   onStart: () => void;
 }
 
+const WHAT_IF_PROMPTS = [
+  'What if you caught the midnight train instead of playing it safe?',
+  'What if one unspoken conversation rewrote the next forty years?',
+  'What if failure at twenty-seven opened the door you actually needed?',
+  'What if you stayed in the city that raised you — or left it behind at dusk?',
+  'What if you could rewind one crossroad and live the untaken branch?',
+  'What if a single keepsake outlasted a lifetime of ambition?',
+];
+
 const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
   const [showArchive, setShowArchive] = useState(false);
+  const [showJournal, setShowJournal] = useState(false);
+  const [promptIndex, setPromptIndex] = useState(0);
+
   const {
     hasSavedRun,
     resumeSavedGame,
     archivedLives,
     deleteArchivedLife,
+    discoveryJournal,
     soundEnabled,
     toggleSound,
     musicEnabled,
     toggleMusic,
   } = useGameStore();
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPromptIndex((prev) => (prev + 1) % WHAT_IF_PROMPTS.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, []);
+
+  const journalProgress = getJournalCompletion(discoveryJournal);
+  const mostRecentLife = archivedLives[0] ?? null;
 
   const handleStart = () => {
     sfx.choice();
@@ -36,23 +61,36 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
     <div className="fixed inset-0 overflow-y-auto bg-transparent">
       {/* Top utility bar */}
       <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
+        <button
+          onClick={() => {
+            sfx.click();
+            setShowJournal(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 backdrop-blur-md px-3 py-2 text-[11px] uppercase tracking-[0.18em] text-zinc-300 hover:border-cyan-400/60 hover:text-cyan-300 transition-all"
+        >
+          <Compass className="h-3.5 w-3.5 text-cyan-400" />
+          <span className="hidden sm:inline">Journal</span>
+          <span className="font-mono-meta text-cyan-300">{journalProgress.percent}%</span>
+        </button>
+
         {archivedLives.length > 0 && (
           <button
             onClick={() => {
               sfx.click();
               setShowArchive(true);
             }}
-            className="inline-flex items-center gap-2 border border-white/15 bg-black/60 backdrop-blur-md px-3 py-2 text-[11px] uppercase tracking-[0.2em] text-zinc-300 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 backdrop-blur-md px-3 py-2 text-[11px] uppercase tracking-[0.18em] text-zinc-300 hover:border-amber-400/60 hover:text-amber-300 transition-all"
           >
             <BookMarked className="h-3.5 w-3.5 text-amber-400" />
             <span>Lives ({archivedLives.length})</span>
           </button>
         )}
+
         <button
           onClick={toggleMusic}
           aria-label={musicEnabled ? 'Mute background music' : 'Enable background music'}
           title={musicEnabled ? 'Music On (Horizon)' : 'Music Off'}
-          className={`inline-flex items-center gap-1.5 border bg-black/60 backdrop-blur-md px-2.5 py-2 text-[11px] uppercase tracking-[0.18em] transition-all ${
+          className={`inline-flex items-center gap-1.5 rounded-xl border bg-black/60 backdrop-blur-md px-2.5 py-2 text-[11px] uppercase tracking-[0.16em] transition-all ${
             musicEnabled
               ? 'border-amber-400/40 text-amber-300 hover:border-amber-400'
               : 'border-white/15 text-zinc-500 hover:border-amber-400/60 hover:text-amber-300'
@@ -61,21 +99,19 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
           <Music className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{musicEnabled ? 'Music' : 'Muted'}</span>
         </button>
+
         <button
-          onClick={() => {
-            toggleSound();
-          }}
+          onClick={toggleSound}
           aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
           title={soundEnabled ? 'SFX On' : 'SFX Muted'}
-          className="inline-flex items-center justify-center border border-white/15 bg-black/60 backdrop-blur-md p-2 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+          className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-black/60 backdrop-blur-md p-2 text-zinc-400 hover:border-amber-400/60 hover:text-amber-300 transition-all"
         >
           {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
         </button>
       </div>
 
-      {/* Centering wrapper */}
-      <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-6 py-8 sm:py-12 [padding-top:calc(env(safe-area-inset-top,0px)+2rem)] [padding-bottom:calc(env(safe-area-inset-bottom,0px)+2rem)]">
-        {/* Main content card */}
+      {/* Centering wrapper — airy so the living horizon backdrop breathes */}
+      <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-6 py-10 [padding-top:calc(env(safe-area-inset-top,0px)+3rem)] [padding-bottom:calc(env(safe-area-inset-bottom,0px)+2rem)]">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -87,7 +123,7 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.1, duration: 0.6 }}
-            className="text-center text-xs uppercase tracking-[0.35em] text-zinc-500 mb-8"
+            className="font-mono-meta text-center text-[11px] uppercase tracking-[0.35em] text-zinc-400/80 mb-5"
           >
             Upcurious Presents
           </motion.p>
@@ -100,10 +136,9 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             className="text-center mb-3"
           >
             <h1
-              className="leading-none tracking-tight select-none"
+              className="font-display leading-none tracking-tight select-none drop-shadow-[0_0_40px_rgba(251,191,36,0.28)]"
               style={{
-                fontFamily: "'Playfair Display', Georgia, serif",
-                fontSize: 'clamp(72px, 14vw, 120px)',
+                fontSize: 'clamp(80px, 15vw, 132px)',
                 fontWeight: 900,
               }}
             >
@@ -111,48 +146,59 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             </h1>
           </motion.div>
 
-          {/* Tagline */}
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4, duration: 0.6 }}
-            className="text-center text-zinc-400 text-xs uppercase tracking-[0.3em] mb-10"
-          >
-            A Life Simulation
-          </motion.p>
+          {/* Rotating "What if..." whisper */}
+          <div className="mb-9 min-h-[3.25rem] flex items-center justify-center px-2">
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={promptIndex}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.55 }}
+                className="font-prose text-center text-base sm:text-lg italic text-zinc-200/90 leading-relaxed"
+              >
+                {WHAT_IF_PROMPTS[promptIndex]}
+              </motion.p>
+            </AnimatePresence>
+          </div>
 
-          {/* Card */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.55, duration: 0.6 }}
-            className="glass-panel mb-8"
-          >
-            <div className="px-6 py-5 border-b border-white/10">
-              <p className="text-[10px] uppercase tracking-[0.3em] text-zinc-500 mb-3">
-                How to Play
-              </p>
-              <ol className="space-y-2.5">
-                {[
-                  'Create a character and choose one of 7 global cities',
-                  'Make pivotal decisions whose consequences ripple across decades',
-                  'When life ends, rewind to any visited node to explore alternate timelines',
-                ].map((step, i) => (
-                  <li key={i} className="flex gap-3 text-sm text-zinc-300">
-                    <span style={{ color: '#fbbf24' }} className="shrink-0 font-mono text-xs mt-0.5">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="flex items-center justify-between px-6 py-3 text-[10px] uppercase tracking-[0.22em] text-zinc-500">
-              <span>Keys: 1–4 Choose · Space / Enter Advance</span>
-              <span>{archivedLives.length} Archived</span>
-            </div>
-          </motion.div>
+          {/* Optional Compact Most Recent Archived Life Preview */}
+          {mostRecentLife && (
+            <motion.button
+              type="button"
+              onClick={() => {
+                sfx.click();
+                setShowArchive(true);
+              }}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45, duration: 0.6 }}
+              className="glass-panel mb-6 w-full px-5 py-3.5 text-left hover:border-amber-400/50 transition-all group"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-mono-meta text-[9px] uppercase tracking-[0.22em] text-zinc-500">
+                    Latest Timeline · Tap to inspect Archive
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="font-semibold text-white truncate">{mostRecentLife.name}</span>
+                    <span className="text-xs text-amber-300/90 truncate">{mostRecentLife.epithet}</span>
+                  </div>
+                  <div className="text-xs text-zinc-400 truncate">
+                    {mostRecentLife.birthplace} · Age {mostRecentLife.age} · {mostRecentLife.occupation}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="font-mono-meta text-xl font-bold text-amber-400 group-hover:scale-105 transition-transform">
+                    {mostRecentLife.lifeQuality}%
+                  </div>
+                  <div className="font-mono-meta text-[9px] uppercase tracking-[0.16em] text-zinc-500">
+                    Quality
+                  </div>
+                </div>
+              </div>
+            </motion.button>
+          )}
 
           {/* CTAs */}
           <div className="space-y-3">
@@ -160,12 +206,11 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
               <motion.button
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.68, duration: 0.6 }}
+                transition={{ delay: 0.55, duration: 0.6 }}
                 onClick={handleResume}
-                whileHover={{ scale: 1.02, boxShadow: '0 0 25px rgba(251,191,36,0.5)' }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full py-4 font-semibold text-sm uppercase tracking-[0.25em] transition-all bg-amber-400 text-black shadow-[0_0_15px_rgba(251,191,36,0.2)] flex items-center justify-center gap-2"
-                style={{ fontFamily: "'Share Tech Mono', monospace" }}
+                whileHover={{ scale: 1.015, boxShadow: '0 0 28px rgba(251,191,36,0.45)' }}
+                whileTap={{ scale: 0.985 }}
+                className="w-full rounded-xl py-4 font-semibold text-sm uppercase tracking-[0.22em] transition-all bg-amber-400 text-black shadow-[0_0_20px_rgba(251,191,36,0.22)] flex items-center justify-center gap-2"
               >
                 <Play className="h-4 w-4 fill-current" />
                 Resume Saved Life
@@ -175,20 +220,28 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             <motion.button
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.75, duration: 0.6 }}
+              transition={{ delay: 0.65, duration: 0.6 }}
               onClick={handleStart}
-              whileHover={{ scale: 1.02, boxShadow: hasSavedRun ? '0 0 20px rgba(251,191,36,0.2)' : '0 0 25px rgba(251,191,36,0.5)' }}
-              whileTap={{ scale: 0.98 }}
-              className={`w-full py-4 font-semibold text-sm uppercase tracking-[0.25em] transition-all ${
+              whileHover={{ scale: 1.015, boxShadow: hasSavedRun ? '0 0 20px rgba(251,191,36,0.2)' : '0 0 28px rgba(251,191,36,0.45)' }}
+              whileTap={{ scale: 0.985 }}
+              className={`w-full rounded-xl py-4 font-semibold text-sm uppercase tracking-[0.24em] transition-all ${
                 hasSavedRun
-                  ? 'border border-amber-400/50 bg-black/60 text-amber-300 hover:bg-amber-400/10'
-                  : 'bg-amber-400 text-black shadow-[0_0_15px_rgba(251,191,36,0.2)]'
+                  ? 'border border-amber-400/50 bg-black/55 backdrop-blur-md text-amber-300 hover:bg-amber-400/10'
+                  : 'bg-amber-400 text-black shadow-[0_0_20px_rgba(251,191,36,0.25)]'
               }`}
-              style={{ fontFamily: "'Share Tech Mono', monospace" }}
             >
-              {hasSavedRun ? 'Begin New Life' : 'Begin'}
+              {hasSavedRun ? 'Begin New Life' : 'Begin a Life'}
             </motion.button>
           </div>
+
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.85, duration: 0.6 }}
+            className="font-mono-meta mt-5 text-center text-[10px] uppercase tracking-[0.2em] text-zinc-500"
+          >
+            7 Global Cities · Risky Crossroads · Infinite Rewinds
+          </motion.p>
         </motion.div>
 
         {/* Footer */}
@@ -199,7 +252,7 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1, duration: 0.6 }}
-          className="mt-8 text-xs tracking-[0.2em] text-zinc-700 hover:text-zinc-400 transition-colors"
+          className="mt-8 text-xs tracking-[0.2em] text-zinc-600 hover:text-zinc-300 transition-colors"
         >
           by Upcurious
         </motion.a>
@@ -225,16 +278,16 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             >
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
                 <div>
-                  <h2 className="text-sm font-bold uppercase tracking-[0.25em] text-amber-400">
+                  <h2 className="font-display text-lg font-bold text-amber-400">
                     Life Archive
                   </h2>
-                  <p className="text-xs text-zinc-500 mt-0.5">
+                  <p className="font-mono-meta text-xs text-zinc-500 mt-0.5">
                     {archivedLives.length} completed {archivedLives.length === 1 ? 'timeline' : 'timelines'}
                   </p>
                 </div>
                 <button
                   onClick={() => setShowArchive(false)}
-                  className="p-1.5 text-zinc-400 hover:text-white transition-colors"
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition-colors"
                   aria-label="Close archive"
                 >
                   <X className="h-4 w-4" />
@@ -245,17 +298,17 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
                 {archivedLives.map((life) => (
                   <div
                     key={life.id}
-                    className="border border-white/10 bg-black/50 p-4 transition-colors hover:border-amber-400/40"
+                    className="rounded-xl border border-white/10 bg-black/50 p-4 transition-colors hover:border-amber-400/40"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-base font-bold text-white">{life.name}</h3>
-                          <span className="text-[10px] uppercase tracking-[0.18em] text-amber-400">
+                          <span className="font-mono-meta text-[10px] uppercase tracking-[0.16em] text-amber-400">
                             {life.epithet}
                           </span>
                           {life.isAlternateTimeline && (
-                            <span className="inline-flex items-center gap-1 border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.18em] text-cyan-300">
+                            <span className="font-mono-meta inline-flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
                               <Sparkles className="h-2.5 w-2.5" />
                               Relived
                             </span>
@@ -267,15 +320,15 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
-                          <div className="text-lg font-bold text-amber-400">{life.lifeQuality}%</div>
-                          <div className="text-[9px] uppercase tracking-[0.18em] text-zinc-600">Quality</div>
+                          <div className="font-mono-meta text-lg font-bold text-amber-400">{life.lifeQuality}%</div>
+                          <div className="font-mono-meta text-[9px] uppercase tracking-[0.16em] text-zinc-600">Quality</div>
                         </div>
                         <button
                           onClick={() => {
                             sfx.click();
                             deleteArchivedLife(life.id);
                           }}
-                          className="p-1.5 text-zinc-600 hover:text-red-400 transition-colors"
+                          className="rounded-lg p-1.5 text-zinc-600 hover:bg-red-500/10 hover:text-red-400 transition-colors"
                           aria-label={`Delete ${life.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -283,7 +336,7 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
                       </div>
                     </div>
 
-                    <p className="mt-2.5 text-xs leading-relaxed text-zinc-400 italic border-l border-amber-400/30 pl-3">
+                    <p className="font-prose mt-2.5 text-sm leading-relaxed text-zinc-300 italic border-l-2 border-amber-400/35 pl-3">
                       {life.summary}
                     </p>
 
@@ -292,7 +345,7 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
                         {life.arcs.map((arc) => (
                           <span
                             key={arc}
-                            className="border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] uppercase tracking-[0.16em] text-zinc-400"
+                            className="font-mono-meta rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] uppercase tracking-[0.14em] text-zinc-400"
                           >
                             {prettifyTraceToken(arc)}
                           </span>
@@ -304,6 +357,16 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Discovery Journal Modal */}
+      <AnimatePresence>
+        {showJournal && (
+          <DiscoveryJournalModal
+            journal={discoveryJournal}
+            onClose={() => setShowJournal(false)}
+          />
         )}
       </AnimatePresence>
     </div>

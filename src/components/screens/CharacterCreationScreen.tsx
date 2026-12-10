@@ -102,25 +102,25 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
             exit={{ opacity: 0, x: -50 }}
             className="space-y-5"
           >
-            <h2 className="text-2xl font-bold text-amber-400">Who are you?</h2>
+            <h2 className="font-display text-2xl font-bold text-amber-400">Who are you?</h2>
 
             {/* Name */}
             <div>
-              <label className="block text-xs text-zinc-400 mb-2 uppercase tracking-wider">Name</label>
+              <label className="font-mono-meta block text-xs text-zinc-400 mb-2 uppercase tracking-wider">Name</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={input.name}
                   onChange={(e) => setInput(prev => ({ ...prev, name: e.target.value }))}
                   placeholder="Enter a name..."
-                  className="flex-1 bg-black/40 border border-white/20 px-4 py-2.5 text-white
+                  className="flex-1 rounded-xl bg-black/40 border border-white/20 px-4 py-2.5 text-white
                              placeholder-zinc-600 focus:border-amber-400 focus:outline-none focus:shadow-[0_0_15px_rgba(251,191,36,0.2)] transition-all backdrop-blur-sm"
                 />
                 <button
                   type="button"
                   onClick={handleRollName}
                   title="Suggest a random name"
-                  className="inline-flex items-center gap-1.5 border border-white/20 bg-white/5 px-3 py-2.5 text-xs uppercase tracking-wider text-zinc-300 hover:border-amber-400/70 hover:text-amber-300 transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3 py-2.5 text-xs uppercase tracking-wider text-zinc-300 hover:border-amber-400/70 hover:text-amber-300 transition-all"
                 >
                   <Dices className="h-4 w-4" />
                   <span className="hidden sm:inline">Roll</span>
@@ -140,7 +140,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                       sfx.click();
                       setInput(prev => ({ ...prev, gender }));
                     }}
-                    className={`flex-1 py-2.5 border uppercase tracking-wider text-xs transition-all
+                    className={`flex-1 rounded-xl py-2.5 border uppercase tracking-wider text-xs transition-all
                       ${input.gender === gender
                         ? 'border-amber-400 bg-amber-400/20 text-amber-400 shadow-[0_0_15px_rgba(251,191,36,0.2)]'
                         : 'border-white/20 bg-white/5 text-zinc-400 hover:border-amber-400/60 hover:text-white backdrop-blur-sm'}`}
@@ -173,7 +173,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                         sfx.click();
                         setInput(prev => ({ ...prev, birthplace: cityName }));
                       }}
-                      className={`group relative overflow-hidden border text-left transition-all ${
+                      className={`group relative overflow-hidden rounded-xl border text-left transition-all ${
                         isSelected
                           ? 'border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.25)]'
                           : 'border-white/15 hover:border-white/40'
@@ -406,11 +406,11 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
       >
         {/* Header */}
         <div className="shrink-0 text-center mb-4 md:mb-6">
-          <h1 className="text-3xl font-bold tracking-widest mb-1.5">
-            <span className="text-white">CREATE </span>
-            <span className="text-amber-400">LIFE</span>
+          <h1 className="font-display text-3xl font-bold tracking-wider mb-1.5">
+            <span className="text-white">Create </span>
+            <span className="text-amber-400">Life</span>
           </h1>
-          <p className="text-zinc-500 text-sm">Design your character's beginning</p>
+          <p className="text-zinc-400 text-sm">Design your character's beginning</p>
         </div>
 
         {/* Progress Bar */}
@@ -418,7 +418,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
           {[1, 2, 3, 4].map(s => (
             <div
               key={s}
-              className={`flex-1 h-1 transition-all ${s <= step ? 'bg-amber-400' : 'bg-zinc-800'}`}
+              className={`flex-1 h-1 rounded-full transition-all ${s <= step ? 'bg-amber-400' : 'bg-zinc-800'}`}
             />
           ))}
         </div>
@@ -438,7 +438,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                   sfx.click();
                   setStep(step - 1);
                 }}
-                className="px-6 py-3 border border-white/30 text-white hover:border-white/60 transition-all"
+                className="rounded-xl px-6 py-3 border border-white/25 text-white hover:border-white/60 transition-all"
               >
                 Back
               </button>
@@ -477,7 +477,7 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
               sfx.milestone();
               onRandom();
             }}
-            className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 border border-white/20
+            className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl py-2.5 border border-white/20
                        text-zinc-400 text-xs uppercase tracking-widest
                        hover:border-amber-400 hover:text-amber-400 transition-all"
           >

@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import FlowchartNode from './FlowchartNode';
 import ConnectionLines from './ConnectionLines';
@@ -13,6 +13,23 @@ interface FlowchartProps {
   isReliveMode: boolean;
   onNodeClick: (nodeId: string) => void;
 }
+
+// Deterministic constellation stars (no Math.random inside render)
+const CONSTELLATION_STARS = Array.from({ length: 46 }, (_, i) => ({
+  id: i,
+  left: ((i * 73 + 19) % 96) + 2,
+  top: ((i * 41 + 11) % 94) + 3,
+  size: (i % 3) + 1,
+  opacity: 0.15 + ((i * 17) % 40) / 100,
+}));
+
+const ERA_BUCKETS = [
+  { key: 'childhood', label: 'Dawn & Childhood', minAge: 0, maxAge: 12 },
+  { key: 'youth', label: 'Youth & Crossroads', minAge: 13, maxAge: 23 },
+  { key: 'prime', label: 'Early Adulthood', minAge: 24, maxAge: 39 },
+  { key: 'midlife', label: 'Midlife & Legacy', minAge: 40, maxAge: 59 },
+  { key: 'twilight', label: 'Twilight Horizon', minAge: 60, maxAge: 120 },
+];
 
 const Flowchart: React.FC<FlowchartProps> = ({
   nodes,
@@ -33,17 +50,16 @@ const Flowchart: React.FC<FlowchartProps> = ({
   // Auto-center on current node when it changes
   useEffect(() => {
     if (!containerRef.current) return;
-    
+
     const currentNode = nodes.find(n => n.id === currentNodeId);
     if (!currentNode) return;
 
     const container = containerRef.current;
     const containerRect = container.getBoundingClientRect();
-    
-    // Center the current node
+
     const centerX = containerRect.width / 2;
     const centerY = containerRect.height / 2;
-    
+
     setPosition({
       x: centerX - currentNode.position.x * scale,
       y: centerY - currentNode.position.y * scale,
@@ -138,15 +154,29 @@ const Flowchart: React.FC<FlowchartProps> = ({
     if (!isReliveMode && currentNodeRequiresChoice) {
       return false;
     }
-
-    // Check if this node is directly connected from current node
     return connections.some(
       conn => conn.from === currentNodeId && conn.to === nodeId
     );
   };
 
-  // Calculate bounds for the flowchart
-  const maxY = Math.max(...nodes.map(n => n.position.y), 0) + 200;
+  const maxY = Math.max(...nodes.map(n => n.position.y), 0) + 220;
+
+  const eraBands = useMemo(() => {
+    return ERA_BUCKETS.map((bucket) => {
+      const matched = nodes.filter(
+        (n) => n.age >= bucket.minAge && n.age <= bucket.maxAge
+      );
+      if (matched.length === 0) return null;
+      const ys = matched.map((n) => n.position.y);
+      const top = Math.min(...ys) - 48;
+      const bottom = Math.max(...ys) + 56;
+      return {
+        ...bucket,
+        top,
+        height: Math.max(96, bottom - top),
+      };
+    }).filter((b): b is NonNullable<typeof b> => Boolean(b));
+  }, [nodes]);
 
   const getUntakenChoicesCount = (node: StoryNode): number => {
     if (node.type !== 'decision' || !node.choices?.length || !visitedNodes.has(node.id)) {
@@ -159,38 +189,55 @@ const Flowchart: React.FC<FlowchartProps> = ({
   const totalUntakenBranches = nodes.reduce((sum, n) => sum + getUntakenChoicesCount(n), 0);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-black">
+    <div className="relative w-full h-full overflow-hidden bg-gradient-to-b from-slate-950/90 via-zinc-950/90 to-black">
+      {/* Subtle constellation starfield */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {CONSTELLATION_STARS.map((star) => (
+          <div
+            key={star.id}
+            className="absolute rounded-full bg-amber-100"
+            style={{
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              width: `${star.size}px`,
+              height: `${star.size}px`,
+              opacity: star.opacity,
+            }}
+          />
+        ))}
+      </div>
+
       {/* Exploration HUD */}
-      <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-1 border border-white/15 bg-black/80 backdrop-blur-md px-3 py-2 text-[10px] uppercase tracking-[0.2em]">
+      <div className="font-mono-meta absolute top-4 right-4 z-20 flex flex-col items-end gap-1 rounded-xl border border-white/15 bg-black/75 backdrop-blur-md px-3.5 py-2 text-[10px] uppercase tracking-[0.18em]">
         <div className="text-zinc-300">
-          Visited <span className="text-amber-400 font-bold">{visitedNodes.size}</span> / {nodes.length}
+          Stars Lit <span className="text-amber-400 font-bold">{visitedNodes.size}</span> / {nodes.length}
         </div>
         {totalUntakenBranches > 0 && (
           <div className="text-amber-300/90">
-            {totalUntakenBranches} untaken {totalUntakenBranches === 1 ? 'branch' : 'branches'}
+            {totalUntakenBranches} parallel {totalUntakenBranches === 1 ? 'thread' : 'threads'}
           </div>
         )}
       </div>
 
       {/* Controls */}
-      <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
+      <div className="absolute top-4 left-4 z-20 flex flex-col gap-1.5">
         <button
           onClick={handleZoomIn}
-          className="w-10 h-10 border border-white/50 bg-black/80 text-white 
+          className="w-9 h-9 rounded-lg border border-white/25 bg-black/75 backdrop-blur-md text-white
                      hover:bg-amber-400/20 hover:border-amber-400 transition-all"
         >
           +
         </button>
         <button
           onClick={handleZoomOut}
-          className="w-10 h-10 border border-white/50 bg-black/80 text-white 
+          className="w-9 h-9 rounded-lg border border-white/25 bg-black/75 backdrop-blur-md text-white
                      hover:bg-amber-400/20 hover:border-amber-400 transition-all"
         >
           -
         </button>
         <button
           onClick={handleResetView}
-          className="w-10 h-10 border border-white/50 bg-black/80 text-white 
+          className="w-9 h-9 rounded-lg border border-white/25 bg-black/75 backdrop-blur-md text-white
                      hover:bg-amber-400/20 hover:border-amber-400 transition-all text-xs"
         >
           ⌖
@@ -198,14 +245,14 @@ const Flowchart: React.FC<FlowchartProps> = ({
       </div>
 
       {/* Scale indicator */}
-      <div className="absolute bottom-4 left-4 z-20 text-xs text-white/50">
+      <div className="font-mono-meta absolute bottom-4 left-4 z-20 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/50">
         {Math.round(scale * 100)}%
       </div>
 
       {/* Flowchart container */}
       <div
         ref={containerRef}
-        className={`w-full h-full ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className={`relative z-10 w-full h-full ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -225,6 +272,19 @@ const Flowchart: React.FC<FlowchartProps> = ({
           }}
           transition={{ type: 'spring', stiffness: 300, damping: 30 }}
         >
+          {/* Faint Decade / Era Constellation Bands */}
+          {eraBands.map((band) => (
+            <div
+              key={band.key}
+              className="pointer-events-none absolute left-4 right-4 rounded-2xl border-t border-white/[0.06] bg-gradient-to-b from-white/[0.02] to-transparent"
+              style={{ top: band.top, height: band.height }}
+            >
+              <span className="font-mono-meta inline-block px-3 py-1.5 text-[9px] uppercase tracking-[0.24em] text-zinc-600">
+                {band.label}
+              </span>
+            </div>
+          ))}
+
           {/* Connection lines */}
           <ConnectionLines
             nodes={nodes}
@@ -259,14 +319,14 @@ const Flowchart: React.FC<FlowchartProps> = ({
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20
-                     px-5 py-2 border-2 border-amber-400 bg-black/90 text-center"
+          className="absolute top-4 left-1/2 transform -translate-x-1/2 z-20 rounded-xl
+                     px-5 py-2.5 border border-cyan-400/70 bg-black/90 backdrop-blur-md text-center shadow-[0_0_24px_rgba(34,211,238,0.25)]"
         >
-          <div className="text-amber-400 uppercase tracking-widest text-xs font-bold">
+          <div className="text-cyan-300 uppercase tracking-widest text-xs font-bold">
             Where to Relive?
           </div>
           <div className="text-[10px] text-zinc-400 tracking-wide mt-0.5">
-            Tap any visited node to rewind stats &amp; choices
+            Tap any lit star to rewind stats, bonds &amp; choices
           </div>
         </motion.div>
       )}
