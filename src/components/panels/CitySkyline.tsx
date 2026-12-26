@@ -32,6 +32,24 @@ const CitySkyline: React.FC<CitySkylineProps> = ({
             <path d="M5,46 L5,35 L12,35 L12,46 M60,46 L60,30 L68,30 L68,46 M80,46 L80,25 L92,25 L92,46" />
           </g>
         );
+      case 'Seoul':
+        return (
+          <g fill={backgroundColor}>
+            {/* Namsan & Bukhansan mountain ridges */}
+            <path d="M0,46 Q24,24 48,40 Q72,22 96,46 Z" opacity="0.5" />
+            <path d="M10,46 L10,32 L18,32 L18,46 M54,46 L54,28 L64,28 L64,46 M82,46 L82,26 L92,26 L92,46" />
+          </g>
+        );
+      case 'London':
+        return (
+          <g fill={backgroundColor}>
+            {/* London Eye silhouette */}
+            <circle cx="76" cy="33" r="10" fill="none" stroke={backgroundColor} strokeWidth="1.2" opacity="0.7" />
+            <path d="M71,46 L76,33 L81,46" fill="none" stroke={backgroundColor} strokeWidth="1.2" opacity="0.7" />
+            {/* Background blocks */}
+            <path d="M4,46 L4,30 L14,30 L14,46 M34,46 L34,26 L44,26 L44,46 M86,46 L86,32 L95,32 L95,46" />
+          </g>
+        );
       case 'New York':
         return (
           <g fill={backgroundColor}>
@@ -107,6 +125,31 @@ const CitySkyline: React.FC<CitySkylineProps> = ({
             <path d="M68,46 L71,15 L72,0 L73,15 L76,46 Z" />
             {/* Regular towers to fill gap */}
             <path d="M50,46 L50,22 L58,22 L58,46 M80,46 L80,30 L90,30 L90,46 M0,46 L0,28 L10,28 L10,46" />
+          </g>
+        );
+      case 'Seoul':
+        return (
+          <g {...fillProps}>
+            {/* N Seoul Tower perched on Namsan */}
+            <path d="M24,46 L25,24 L22,24 L22,20 L30,20 L30,24 L27,24 L28,46 Z" />
+            <path d="M26,20 L26,8 L26,20 Z" stroke={foregroundColor} strokeWidth="0.7" />
+            {/* Lotte World Tower */}
+            <path d="M66,46 C66,28 69,6 71,4 C73,6 76,28 76,46 Z" />
+            {/* Modern Gangnam & Jongno blocks */}
+            <path d="M4,46 L4,28 L14,28 L14,46 M38,46 L38,24 L48,24 L48,46 M52,46 L52,30 L60,30 L60,46 M82,46 L82,25 L92,25 L92,46" />
+          </g>
+        );
+      case 'London':
+        return (
+          <g {...fillProps}>
+            {/* Elizabeth Tower (Big Ben) */}
+            <path d="M16,46 L16,18 L18,18 L20,10 L22,18 L24,18 L24,46 Z" />
+            {/* The Shard */}
+            <path d="M48,46 L54,6 L60,46 Z" />
+            {/* Gherkin */}
+            <path d="M68,46 C67,30 69,18 73,18 C77,18 79,30 78,46 Z" />
+            {/* Westminster & City blocks */}
+            <path d="M2,46 L2,30 L12,30 L12,46 M28,46 L28,28 L42,28 L42,46 M82,46 L82,26 L94,26 L94,46" />
           </g>
         );
       case 'New York':

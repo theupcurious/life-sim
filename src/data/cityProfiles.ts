@@ -8,8 +8,10 @@ import type {
 
 export const SUPPORTED_CITIES = [
   'Tokyo',
+  'Seoul',
   'Beijing',
   'Shanghai',
+  'London',
   'New York',
   'San Francisco',
   'Toronto',
@@ -17,11 +19,20 @@ export const SUPPORTED_CITIES = [
 ] as const;
 
 export type SupportedCity = typeof SUPPORTED_CITIES[number];
-export type SupportedCountry = 'Japan' | 'China' | 'United States' | 'Canada' | 'Singapore';
+export type SupportedCountry =
+  | 'Japan'
+  | 'South Korea'
+  | 'China'
+  | 'United Kingdom'
+  | 'United States'
+  | 'Canada'
+  | 'Singapore';
 export type LandmarkType =
   | 'tokyo-tower'
+  | 'n-seoul-tower'
   | 'forbidden-city'
   | 'pudong'
+  | 'big-ben'
   | 'liberty'
   | 'golden-gate'
   | 'cn-tower'
@@ -91,6 +102,68 @@ export const CITY_PROFILES: Record<SupportedCity, CityProfile> = {
       favoredCareerArcs: ['corporate-climb', 'stable-craft', 'public-service'],
       favoredValues: ['stability', 'service', 'belonging'],
       startingTags: ['quiet-stability', 'institutional-trust'],
+    }),
+  },
+  Seoul: {
+    city: 'Seoul',
+    country: 'South Korea',
+    regionLine: 'where neon cafés, mountain trails, and centuries-old palaces share the same skyline',
+    schoolingNuance: 'Late-night hagwon study halls and fierce entrance exams set a relentless early rhythm.',
+    socialNuance: 'Warm loyalty among close circles coexists with sharp awareness of trend, craft, and momentum.',
+    workNuance: 'Fast-moving tech, design, and entertainment studios reward speed, polish, and reinvention.',
+    elderNuance: 'Generations who rebuilt the city in a single lifetime pass down fierce grit alongside quiet care.',
+    celebrationNuance: 'Han River picnics, cherry-blossom walks, and Chuseok family tables anchor the turning years.',
+    streetFood: 'steaming tteokbokki and fish cakes from a glowing pojangmacha tent',
+    landmark: 'n-seoul-tower',
+    palette: {
+      skyTop: '#0d0b24',
+      skyBottom: '#312e81',
+      skylineDark: '#0f172a',
+      skylineLight: '#4338ca',
+      neon: '#e879f9',
+      accent: '#38bdf8',
+    },
+    gameplay: createGameplayProfile({
+      dominantIndustries: ['technology', 'media', 'arts'],
+      costPressure: 'high',
+      familyPressure: 'intense',
+      socialMobility: 'global-hub',
+      riskAppetite: 'balanced',
+      exclusiveChapterPools: ['high-ambition-urban-climb', 'arts-underground'],
+      favoredCareerArcs: ['corporate-climb', 'creative-precarity', 'founder-volatility'],
+      favoredValues: ['achievement', 'creativity', 'status'],
+      startingTags: ['academic-track', 'creative-identity'],
+    }),
+  },
+  London: {
+    city: 'London',
+    country: 'United Kingdom',
+    regionLine: 'where rain-washed Georgian terraces meet glass towers along the winding Thames',
+    schoolingNuance: 'Sixth-form debates, literature, and quiet rivalries between tradition and reinvention shape youth.',
+    socialNuance: 'Dry wit, understated warmth, and late-evening pub conversations build lifelong circles.',
+    workNuance: 'Global finance, publishing, theatre, and tech intersect across neighborhoods with distinct worlds.',
+    elderNuance: 'A long memory for history, arts, and public life encourages measured perspective.',
+    celebrationNuance: 'Autumn fireworks, summer park afternoons, and West End openings mark the seasons.',
+    streetFood: 'warm salt beef bagels on Brick Lane after midnight',
+    landmark: 'big-ben',
+    palette: {
+      skyTop: '#0a1020',
+      skyBottom: '#1e3a5f',
+      skylineDark: '#0f172a',
+      skylineLight: '#475569',
+      neon: '#fbbf24',
+      accent: '#60a5fa',
+    },
+    gameplay: createGameplayProfile({
+      dominantIndustries: ['finance', 'media', 'arts'],
+      costPressure: 'intense',
+      familyPressure: 'moderate',
+      socialMobility: 'global-hub',
+      riskAppetite: 'balanced',
+      exclusiveChapterPools: ['global-finance', 'arts-underground'],
+      favoredCareerArcs: ['corporate-climb', 'creative-precarity', 'public-service'],
+      favoredValues: ['creativity', 'status', 'freedom'],
+      startingTags: ['worldly', 'creative-identity'],
     }),
   },
   Beijing: {

@@ -2,8 +2,10 @@ import type { SupportedCity } from './cityProfiles';
 
 export const CITY_VISTA_FILES: Record<SupportedCity, string> = {
   Tokyo: '/scenes/city-tokyo.jpg',
+  Seoul: '/scenes/career.jpg',
   Beijing: '/scenes/city-beijing.jpg',
   Shanghai: '/scenes/city-shanghai.jpg',
+  London: '/scenes/creative.jpg',
   'New York': '/scenes/city-new-york.jpg',
   'San Francisco': '/scenes/city-san-francisco.jpg',
   Toronto: '/scenes/city-toronto.jpg',
@@ -36,6 +38,22 @@ export const CITY_VISUAL_SIGNATURES: Record<SupportedCity, CityVisualSignature> 
     secondaryGlow: 'rgba(34, 211, 238, 0.24)',
     particleColors: ['#fbcfe8', '#fda4af', '#fef08a', '#bae6fd'],
     bokehColors: ['rgba(251, 191, 36, 0.22)', 'rgba(244, 114, 182, 0.18)', 'rgba(34, 211, 238, 0.16)'],
+  },
+  Seoul: {
+    vistaSrc: CITY_VISTA_FILES.Seoul,
+    ambientTheme: 'neon-mist',
+    primaryGlow: 'rgba(232, 121, 249, 0.3)',
+    secondaryGlow: 'rgba(56, 189, 248, 0.26)',
+    particleColors: ['#f0abfc', '#7dd3fc', '#fde68a', '#c4b5fd'],
+    bokehColors: ['rgba(232, 121, 249, 0.22)', 'rgba(56, 189, 248, 0.2)', 'rgba(251, 191, 36, 0.15)'],
+  },
+  London: {
+    vistaSrc: CITY_VISTA_FILES.London,
+    ambientTheme: 'coastal-fog',
+    primaryGlow: 'rgba(251, 191, 36, 0.3)',
+    secondaryGlow: 'rgba(96, 165, 250, 0.24)',
+    particleColors: ['#fef3c7', '#93c5fd', '#fcd34d', '#e2e8f0'],
+    bokehColors: ['rgba(251, 191, 36, 0.24)', 'rgba(96, 165, 250, 0.18)', 'rgba(248, 250, 252, 0.14)'],
   },
   Beijing: {
     vistaSrc: CITY_VISTA_FILES.Beijing,

@@ -407,6 +407,96 @@ const ERAS: Record<SupportedCity, EraEntry[]> = {
       pop: `BTS play Singapore on their world tour; 50,000 people queue for tickets that disappear in four minutes.`,
     },
   ],
+
+  Seoul: [
+    {
+      from: 1950, to: 1969,
+      text: `Seoul is rebuilding from the ashes at a pace few outsiders believe possible. Concrete bridges cross the Han River and neighborhoods expand outward every season.`,
+      pop: `Trot ballads drift from radio shops along Jongno while black-and-white cinema draws packed weekend crowds.`,
+    },
+    {
+      from: 1970, to: 1984,
+      text: `The Miracle on the Han River transforms Seoul from a postwar capital into an industrial powerhouse. Apartment towers rise south of the river in Gangnam where orchards stood a decade ago.`,
+      pop: `Late-night acoustic folk cafés in Myeongdong hum with student songwriters and quiet defiance.`,
+    },
+    {
+      from: 1985, to: 1996,
+      textFrom: 1988,
+      text: `The 1988 Seoul Olympics announce South Korea to the world, closely followed by hard-won democratization. The city feels electric, restless, and suddenly global.`,
+      popFrom: 1992,
+      pop: `Seo Taiji and Boys shatter the old pop mold in 1992, laying the blueprint for modern K-pop.`,
+    },
+    {
+      from: 1997, to: 2004,
+      textFrom: 1997,
+      text: `The 1997 IMF financial crisis shakes every household — citizens famously line up to donate family gold to steady the nation. Out of the shock, broadband internet and PC bangs explode across every street corner.`,
+      popFrom: 2002,
+      pop: `Millions dressed in red fill Gwanghwamun during the 2002 World Cup, roaring as Korea reaches the semifinals.`,
+    },
+    {
+      from: 2005, to: 2014,
+      text: `Cheonggyecheon is uncovered from beneath an elevated highway, signaling a new design-conscious Seoul. Startups, gaming studios, and media houses turn the city into a 24-hour creative engine.`,
+      popFrom: 2012,
+      pop: `Psy's Gangnam Style becomes the first video to cross a billion views on YouTube, putting Seoul's neighborhoods on every screen.`,
+    },
+    {
+      from: 2015, to: 2019,
+      text: `Candlelight rallies pack Gwanghwamun Square in peaceful winter vigils, while Seongsu-dong's old shoe factories reinvent themselves as independent cafés and design studios.`,
+      popFrom: 2019,
+      pop: `Bong Joon-ho's Parasite sweeps Cannes and the world, proving Korean storytelling needs no translation.`,
+    },
+    {
+      from: 2020, to: 2026,
+      text: `Seoul navigates the pandemic with rapid testing and tech-enabled logistics, emerging as one of the world's cultural capitals — yet young people weigh global ambition against intense housing and exam pressure.`,
+      popFrom: 2021,
+      pop: `Squid Game and global K-pop tours turn Seoul's street snacks, alleyways, and aesthetics into worldwide cultural shorthand.`,
+    },
+  ],
+
+  London: [
+    {
+      from: 1950, to: 1969,
+      text: `Postwar rationing fades into the Swinging Sixties. Carnaby Street, pirate radio, and modernist towers announce a London shrugging off empire and inventing youth culture.`,
+      pop: `The Beatles and the Rolling Stones turn Soho recording studios into the center of the musical universe.`,
+    },
+    {
+      from: 1970, to: 1984,
+      text: `Strikes, power cuts, and economic turbulence collide with fierce street creativity. Punk erupts on the King's Road while immigrant communities reshape Brixton, Brick Lane, and Notting Hill.`,
+      pop: `The Clash release London Calling, capturing a gritty, defiant city on the edge of transformation.`,
+    },
+    {
+      from: 1985, to: 1996,
+      textFrom: 1986,
+      text: `The 1986 Big Bang deregulates the City of London, turning Canary Wharf's old docklands into a forest of glass finance towers. Wealth and inequality climb side by side.`,
+      popFrom: 1994,
+      pop: `Britpop — Oasis, Blur, Pulp — floods Camden pubs and makes London feel swaggeringly alive again.`,
+    },
+    {
+      from: 1997, to: 2007,
+      textFrom: 2000,
+      text: `The Tate Modern, the Millennium Bridge, and the London Eye redraw the Thames for a new century. London becomes a hyper-connected global crossroads of finance, art, and cuisine.`,
+      pop: `Grime emerges from East London council estates and pirate radio, giving the city a brand-new pulse.`,
+    },
+    {
+      from: 2008, to: 2015,
+      textFrom: 2008,
+      text: `The 2008 financial crash rattles Canary Wharf, yet East London's Shoreditch tech scene surges and the 2012 Olympics give the city one unforgettable, sunlit summer.`,
+      popFrom: 2012,
+      pop: `Danny Boyle's 2012 Olympic opening ceremony turns industrial history, NHS beds, and British music into global theatre.`,
+    },
+    {
+      from: 2016, to: 2019,
+      textFrom: 2016,
+      text: `The Brexit referendum leaves cosmopolitan London arguing late into the night over its place in Europe, even as new galleries, food markets, and startups keep opening across the boroughs.`,
+      pop: `Fleabag and West End revivals capture the city's sharp humor, loneliness, and relentless pace.`,
+    },
+    {
+      from: 2020, to: 2026,
+      textFrom: 2022,
+      text: `After hushed lockdowns along Oxford Street, the purple Elizabeth Line finally opens across the capital, knitting East and West London closer as the city reinvents hybrid work and neighborhood life.`,
+      pop: `Sold-out nights at Wembley and intimate jazz gigs in Peckham prove London's cultural appetite never sleeps.`,
+    },
+  ],
 };
 
 /**

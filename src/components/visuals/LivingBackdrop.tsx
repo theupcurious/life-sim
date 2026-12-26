@@ -37,8 +37,10 @@ const SKY_STOPS: SkyStop[] = [
 
 const FALLBACK_CITY_SCENES: Record<string, string> = {
   Tokyo: '/scenes/career.jpg',
+  Seoul: '/scenes/career.jpg',
   Beijing: '/scenes/reflection.jpg',
   Shanghai: '/scenes/travel.jpg',
+  London: '/scenes/creative.jpg',
   'New York': '/scenes/career.jpg',
   'San Francisco': '/scenes/creative.jpg',
   Toronto: '/scenes/education.jpg',

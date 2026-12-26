@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Character, StoryNode } from '@/types/game';
-import type { StatDelta } from '@/store/gameStore';
-import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices, Users, Sparkles, X } from 'lucide-react';
+import type { FateStats, StatDelta } from '@/store/gameStore';
+import { Heart, Coins, Smile, ChevronDown, ChevronUp, Check, Dices, Users, Sparkles, X, RotateCcw, Zap, Target, Flame } from 'lucide-react';
 import SceneStage from './SceneStage';
 import AgingPortrait from '@/components/visuals/AgingPortrait';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
@@ -11,6 +11,8 @@ import { evaluateChoiceRisk } from '@/lib/riskEngine';
 import { getCastNarrativeNote, type CastMember } from '@/lib/castEngine';
 import type { Keepsake } from '@/lib/keepsakes';
 import type { EraBonus } from '@/lib/eraActions';
+import { evaluateDreamQuest } from '@/lib/dreamQuest';
+import { generateWildcardChoice, getChoiceSynergies, type WildcardChoice } from '@/lib/wildcards';
 import { sfx } from '@/lib/sound';
 
 interface InfoPanelProps {
@@ -32,6 +34,18 @@ interface InfoPanelProps {
   eraBonus?: EraBonus | null;
   recentKeepsake?: Keepsake | null;
   onDismissKeepsake?: () => void;
+  fateSparks?: number;
+  rewindCharges?: number;
+  canMidRunRewind?: boolean;
+  onMidRunRewind?: () => void;
+  textSpeed?: 'instant' | 'fast' | 'cinematic';
+  onCycleTextSpeed?: () => void;
+  citiesLived?: string[];
+  fateStats?: FateStats;
+  visitedCount?: number;
+  recentDreamMilestone?: { title: string; reward: string } | null;
+  onDismissDreamMilestone?: () => void;
+  onWildcardChoice?: (wildcard: WildcardChoice) => void;
 }
 
 function lifeStageLabel(age: number, occupation: string): string {
@@ -124,12 +138,25 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   eraBonus = null,
   recentKeepsake = null,
   onDismissKeepsake,
+  fateSparks = 2,
+  rewindCharges = 2,
+  canMidRunRewind = false,
+  onMidRunRewind,
+  textSpeed = 'fast',
+  onCycleTextSpeed,
+  citiesLived = [],
+  fateStats = { gamblesWon: 0, gamblesLost: 0, criticals: 0, crisesSurvived: 0, breakthroughs: 0 },
+  visitedCount = 1,
+  recentDreamMilestone = null,
+  onDismissDreamMilestone,
+  onWildcardChoice,
 }) => {
-  const [revealedChoiceNodeId, setRevealedChoiceNodeId] = useState<string | null>(null);
   const [mobileChoicesNodeId, setMobileChoicesNodeId] = useState<string | null>(null);
   const [skippedNodeId, setSkippedNodeId] = useState<string | null>(null);
   const [typingDoneNodeId, setTypingDoneNodeId] = useState<string | null>(null);
   const [showCircle, setShowCircle] = useState(false);
+
+  const typewriterSpeedMs = textSpeed === 'instant' ? 0 : textSpeed === 'fast' ? 9 : 22;
 
   useEffect(() => {
     if (!recentKeepsake || !onDismissKeepsake) return;
@@ -140,21 +167,16 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   }, [recentKeepsake, onDismissKeepsake]);
 
   useEffect(() => {
-    if (currentNode?.type === 'decision' && currentNode.choices) {
-      const nodeId = currentNode.id;
-      const timer = setTimeout(() => {
-        setRevealedChoiceNodeId(nodeId);
-      }, 450);
-      return () => clearTimeout(timer);
-    }
-  }, [currentNode]);
+    if (!recentDreamMilestone || !onDismissDreamMilestone) return;
+    const timer = setTimeout(() => {
+      onDismissDreamMilestone();
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [recentDreamMilestone, onDismissDreamMilestone]);
 
   const handleTypingComplete = useCallback(() => {
     if (currentNode) {
       setTypingDoneNodeId(currentNode.id);
-      if (currentNode.type === 'decision') {
-        setRevealedChoiceNodeId(currentNode.id);
-      }
     }
   }, [currentNode]);
 
@@ -162,17 +184,13 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     if (!currentNode) return;
     setSkippedNodeId(currentNode.id);
     setTypingDoneNodeId(currentNode.id);
-    if (currentNode.type === 'decision') {
-      setRevealedChoiceNodeId(currentNode.id);
-    }
   }, [currentNode]);
 
   const handleChoiceClick = useCallback((choiceId: string) => {
     setMobileChoicesNodeId(null);
-    setRevealedChoiceNodeId(null);
     setShowCircle(false);
     onChoice(choiceId);
-  }, [onChoice, setMobileChoicesNodeId, setRevealedChoiceNodeId, setShowCircle]);
+  }, [onChoice]);
 
   const isChoiceLocked = useCallback((choice: NonNullable<StoryNode['choices']>[number]) => {
     const req = choice.requires;
@@ -209,7 +227,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         return;
       }
 
-      if (currentNode.type === 'decision' && currentNode.choices && revealedChoiceNodeId === currentNode.id) {
+      if (currentNode.type === 'decision' && currentNode.choices) {
         const keyLower = e.key.toLowerCase();
         const numIndex = ['1', '2', '3', '4'].indexOf(keyLower);
         const letterIndex = ['a', 'b', 'c', 'd'].indexOf(keyLower);
@@ -231,7 +249,6 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
     gameEnded,
     isReliveMode,
     typingDoneNodeId,
-    revealedChoiceNodeId,
     handleSkipTyping,
     handleChoiceClick,
     isChoiceLocked,
@@ -287,9 +304,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   }
 
   const agePercent = Math.min(100, (character.age / 90) * 100);
-  const showChoices = currentNode.type === 'decision'
-    && !!currentNode.choices
-    && revealedChoiceNodeId === currentNode.id;
+  const showChoices = currentNode.type === 'decision' && !!currentNode.choices;
   const isDecisionNode = currentNode.type === 'decision' && !!currentNode.choices;
   const {
     arcs,
@@ -300,12 +315,25 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   const tracePill = arcs[0] ?? tags[0] ?? currentNode.category;
   const isMobileChoicesOpen = mobileChoicesNodeId === currentNode.id;
   const sceneHeight = isDecisionNode
-    ? 'clamp(132px, 20vh, 200px)'
-    : 'clamp(172px, 27vh, 268px)';
+    ? 'clamp(124px, 19vh, 188px)'
+    : 'clamp(168px, 26vh, 258px)';
   const activeDelta = lastStatDelta && lastStatDelta.nodeId === currentNode.id ? lastStatDelta : null;
   const triedSet = new Set(triedChoiceIds);
   const metCast = cast.filter((m) => m.status !== 'unmet');
   const castNarrativeNote = getCastNarrativeNote(cast, currentNode);
+  const featuredCastMember = castNarrativeNote
+    ? metCast.find((m) => castNarrativeNote.includes(m.name)) ?? metCast[0] ?? null
+    : null;
+  const dreamQuest = evaluateDreamQuest({
+    character,
+    cast,
+    keepsakes,
+    fateStats,
+    citiesLived: citiesLived.length > 0 ? citiesLived : [character.birthplace],
+    visitedCount,
+  });
+  const wildcardChoice =
+    showChoices && onWildcardChoice ? generateWildcardChoice(currentNode, character) : null;
 
   const renderedChoices = showChoices && currentNode.choices
     ? currentNode.choices.map((choice, index) => {
@@ -318,6 +346,7 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         const risk = !locked
           ? evaluateChoiceRisk(choice, currentNode, character, { cast, keepsakes, eraBonus })
           : null;
+        const synergies = !locked ? getChoiceSynergies(choice, character) : [];
         const oddsColor = risk
           ? risk.chance >= 70
             ? 'border-emerald-400/45 bg-emerald-400/12 text-emerald-300'
@@ -369,6 +398,18 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   </div>
                 )}
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {synergies.map((syn) => (
+                    <span
+                      key={syn.label}
+                      className={`font-mono-meta inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] ${
+                        syn.kind === 'trait'
+                          ? 'border-fuchsia-400/40 bg-fuchsia-400/15 text-fuchsia-200'
+                          : 'border-cyan-400/40 bg-cyan-400/12 text-cyan-200'
+                      }`}
+                    >
+                      ✦ {syn.label}
+                    </span>
+                  ))}
                   {risk && risk.modifiers.slice(0, 3).map((mod) => (
                     <span
                       key={mod.label}
@@ -458,34 +499,97 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           </div>
         </div>
 
-        {/* Stats with animated deltas and low-stat crisis warnings */}
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
-            character.health <= 1
-              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
-              : 'border-white/10 bg-white/[0.04]'
-          }`}>
-            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.health <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Health</span>
-            {renderHearts()}
-            <StatDeltaBadge value={activeDelta?.health} nodeKey={`h-${currentNode.id}`} />
+        {/* Stats with animated deltas, Fate Sparks, Mid-Run Rewind, and Dream Quest */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+              character.health <= 1
+                ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+                : 'border-white/10 bg-white/[0.04]'
+            }`}>
+              <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.health <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Health</span>
+              {renderHearts()}
+              <StatDeltaBadge value={activeDelta?.health} nodeKey={`h-${currentNode.id}`} />
+            </div>
+            <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+              character.money === 0 && character.age >= 16
+                ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+                : 'border-white/10 bg-white/[0.04]'
+            }`}>
+              <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.money === 0 && character.age >= 16 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Wealth</span>
+              {renderMoney()}
+              <StatDeltaBadge value={activeDelta?.money} nodeKey={`m-${currentNode.id}`} />
+            </div>
+            <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+              character.happiness <= 1
+                ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+                : 'border-white/10 bg-white/[0.04]'
+            }`}>
+              <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.happiness <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Happy</span>
+              {renderHappiness()}
+              <StatDeltaBadge value={activeDelta?.happiness} nodeKey={`hp-${currentNode.id}`} />
+            </div>
           </div>
-          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
-            character.money === 0 && character.age >= 16
-              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
-              : 'border-white/10 bg-white/[0.04]'
-          }`}>
-            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.money === 0 && character.age >= 16 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Wealth</span>
-            {renderMoney()}
-            <StatDeltaBadge value={activeDelta?.money} nodeKey={`m-${currentNode.id}`} />
+
+          <div className="flex items-center gap-1.5">
+            <span
+              title="Fate Sparks: spend on a failed Fate Roll to Force Fate (+18%) or Re-Roll Destiny"
+              className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/12 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-200"
+            >
+              <Sparkles className="h-3 w-3 text-amber-300" />
+              {fateSparks}/3
+            </span>
+
+            {canMidRunRewind && onMidRunRewind && (
+              <button
+                type="button"
+                onClick={onMidRunRewind}
+                title={`What If? Rewind to your previous crossroad (${rewindCharges} left)`}
+                className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-cyan-400/45 bg-cyan-400/12 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200 hover:bg-cyan-400 hover:text-black transition-all"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>What If?</span>
+                <span className="opacity-75">· {rewindCharges}</span>
+              </button>
+            )}
+
+            {onCycleTextSpeed && (
+              <button
+                type="button"
+                onClick={onCycleTextSpeed}
+                title="Cycle text speed (Fast / Instant / Cinematic)"
+                className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] px-2 py-1 text-[9px] uppercase tracking-[0.16em] text-zinc-300 hover:border-amber-400/60 hover:text-amber-200 transition-all"
+              >
+                <Zap className="h-2.5 w-2.5 text-amber-300" />
+                {textSpeed}
+              </button>
+            )}
           </div>
-          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
-            character.happiness <= 1
-              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
-              : 'border-white/10 bg-white/[0.04]'
-          }`}>
-            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.happiness <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Happy</span>
-            {renderHappiness()}
-            <StatDeltaBadge value={activeDelta?.happiness} nodeKey={`hp-${currentNode.id}`} />
+        </div>
+
+        {/* Live Childhood Dream Quest Strip */}
+        <div className={`mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-1.5 ${isDecisionNode ? 'hidden sm:flex' : 'flex'}`}>
+          <div className="flex min-w-0 items-center gap-2">
+            <Target className={`h-3.5 w-3.5 shrink-0 ${dreamQuest.isComplete ? 'text-amber-300' : 'text-cyan-300'}`} />
+            <span className="font-mono-meta shrink-0 text-[9px] font-bold uppercase tracking-[0.18em] text-amber-200">
+              Dream · {dreamQuest.dreamLabel}
+            </span>
+            <span className="truncate text-[11px] text-zinc-400">
+              {dreamQuest.nextStage ? `Next: ${dreamQuest.nextStage.hint}` : 'Dream Fulfilled ✦'}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {dreamQuest.stages.map((s) => (
+              <span
+                key={s.index}
+                title={`${s.title}: ${s.hint}`}
+                className={`h-2 w-4 rounded-full transition-all ${
+                  s.completed
+                    ? 'bg-gradient-to-r from-cyan-400 to-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+                    : 'bg-white/15'
+                }`}
+              />
+            ))}
           </div>
         </div>
 
@@ -509,6 +613,39 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
           isCrisis={character.health === 0 || character.happiness === 0}
         />
       </div>
+
+      {/* Dream Milestone Toast */}
+      <AnimatePresence>
+        {recentDreamMilestone && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="mb-2 shrink-0 flex items-center justify-between gap-2 rounded-xl border border-amber-400/55 bg-amber-950/60 px-3 py-2 backdrop-blur-md shadow-[0_0_24px_rgba(251,191,36,0.22)]"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <Target className="h-4 w-4 shrink-0 text-amber-300" />
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold text-amber-100">
+                  Dream Stage Reached: {recentDreamMilestone.title}
+                  <span className="font-mono-meta ml-2 rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] text-amber-200">
+                    {recentDreamMilestone.reward}
+                  </span>
+                </div>
+              </div>
+            </div>
+            {onDismissDreamMilestone && (
+              <button
+                onClick={onDismissDreamMilestone}
+                className="shrink-0 rounded p-1 text-amber-300/70 hover:text-white"
+                aria-label="Dismiss dream milestone"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Earned Keepsake Toast */}
       <AnimatePresence>
@@ -734,14 +871,42 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                     <TypewriterText
                       key={currentNode.id}
                       text={currentNode.description}
-                      skipped={skippedNodeId === currentNode.id}
+                      speed={typewriterSpeedMs}
+                      skipped={textSpeed === 'instant' || skippedNodeId === currentNode.id}
                       onComplete={handleTypingComplete}
                     />
                   </p>
-                  {castNarrativeNote && (
-                    <p className="font-prose mt-3 border-l-2 border-cyan-400/35 pl-3 text-[13px] italic leading-relaxed text-zinc-400">
-                      {castNarrativeNote}
-                    </p>
+                  {castNarrativeNote && featuredCastMember && (
+                    <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-cyan-400/25 bg-cyan-950/30 px-3 py-2.5 backdrop-blur-sm">
+                      <div
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-gradient-to-br text-xs font-bold ${featuredCastMember.avatarHue}`}
+                      >
+                        {featuredCastMember.name[0]}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-cyan-100">
+                            {featuredCastMember.name}
+                            <span className="font-mono-meta ml-1.5 text-[9px] uppercase tracking-[0.14em] text-cyan-300/75">
+                              {featuredCastMember.roleLabel}
+                            </span>
+                          </span>
+                          <div className="flex gap-0.5 shrink-0">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <span
+                                key={i}
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  i < featuredCastMember.bond ? 'bg-amber-400' : 'bg-zinc-700'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        <p className="font-prose mt-0.5 text-[13px] italic leading-relaxed text-zinc-300">
+                          {castNarrativeNote}
+                        </p>
+                      </div>
+                    </div>
                   )}
                 </motion.div>
               </AnimatePresence>
@@ -775,6 +940,36 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                 </div>
                 <div className="space-y-2.5">
                   {renderedChoices}
+                  {wildcardChoice && onWildcardChoice && (
+                    <motion.button
+                      initial={{ opacity: 0, x: -16 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.25 }}
+                      onClick={() => {
+                        sfx.choice();
+                        setMobileChoicesNodeId(null);
+                        onWildcardChoice(wildcardChoice);
+                      }}
+                      className="w-full rounded-xl border border-fuchsia-400/45 bg-gradient-to-r from-fuchsia-950/55 via-violet-950/55 to-black/70 p-4 text-left backdrop-blur-md transition-all duration-300 hover:border-fuchsia-300 hover:shadow-[0_0_26px_rgba(232,121,249,0.28)] hover:translate-x-1"
+                    >
+                      <div className="flex items-start gap-3">
+                        <Flame className="mt-0.5 h-4 w-4 shrink-0 text-fuchsia-300" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-semibold text-fuchsia-100">
+                              {wildcardChoice.title}
+                            </span>
+                            <span className="font-mono-meta shrink-0 rounded-md border border-fuchsia-400/50 bg-fuchsia-400/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-fuchsia-200">
+                              {wildcardChoice.tag}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-5 text-fuchsia-200/75">
+                            {wildcardChoice.description}
+                          </p>
+                        </div>
+                      </div>
+                    </motion.button>
+                  )}
                 </div>
               </motion.div>
             )}
@@ -823,14 +1018,42 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
                   <TypewriterText
                     key={currentNode.id}
                     text={currentNode.description}
-                    skipped={skippedNodeId === currentNode.id}
+                    speed={typewriterSpeedMs}
+                    skipped={textSpeed === 'instant' || skippedNodeId === currentNode.id}
                     onComplete={handleTypingComplete}
                   />
                 </p>
-                {castNarrativeNote && (
-                  <p className="font-prose mt-3 border-l-2 border-cyan-400/35 pl-3 text-sm italic leading-relaxed text-zinc-400">
-                    {castNarrativeNote}
-                  </p>
+                {castNarrativeNote && featuredCastMember && (
+                  <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-cyan-400/25 bg-cyan-950/30 px-3 py-2.5 backdrop-blur-sm">
+                    <div
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-gradient-to-br text-xs font-bold ${featuredCastMember.avatarHue}`}
+                    >
+                      {featuredCastMember.name[0]}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-cyan-100">
+                          {featuredCastMember.name}
+                          <span className="font-mono-meta ml-1.5 text-[9px] uppercase tracking-[0.14em] text-cyan-300/75">
+                            {featuredCastMember.roleLabel}
+                          </span>
+                        </span>
+                        <div className="flex gap-0.5 shrink-0">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <span
+                              key={i}
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                i < featuredCastMember.bond ? 'bg-amber-400' : 'bg-zinc-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <p className="font-prose mt-0.5 text-sm italic leading-relaxed text-zinc-300">
+                        {castNarrativeNote}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </motion.div>
             </AnimatePresence>

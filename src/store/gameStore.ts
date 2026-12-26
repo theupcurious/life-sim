@@ -25,6 +25,8 @@ import {
   recordCompletedLifeInJournal,
   type DiscoveryJournalData,
 } from '@/lib/discoveryJournal';
+import { evaluateDreamQuest } from '@/lib/dreamQuest';
+import type { WildcardChoice } from '@/lib/wildcards';
 
 const ACTIVE_RUN_STORAGE_KEY = 'if-lifesim-active-run-v1';
 const ARCHIVE_STORAGE_KEY = 'if-lifesim-archive-v1';
@@ -233,6 +235,14 @@ interface GameStore extends GameState {
   eraBonus: EraBonus | null;
   originalTimeline: ArchivedLife | null;
   discoveryJournal: DiscoveryJournalData;
+  fateSparks: number;
+  rewindCharges: number;
+  textSpeed: 'instant' | 'fast' | 'cinematic';
+  citiesLived: string[];
+  lastDecisionNodeId: string | null;
+  dreamStagesCompleted: number;
+  recentDreamMilestone: { title: string; reward: string } | null;
+  rewindFlashAt: number;
   
   // Actions
   startGame: () => void;
@@ -240,6 +250,11 @@ interface GameStore extends GameState {
   createRandomCharacter: () => void;
   resumeSavedGame: () => void;
   makeChoice: (choiceId: string) => void;
+  triggerWildcardChoice: (wildcard: WildcardChoice) => void;
+  useSparkOnRoll: (mode: 'nudge' | 'reroll') => void;
+  useMidRunRewind: () => void;
+  setTextSpeed: (speed: 'instant' | 'fast' | 'cinematic') => void;
+  dismissDreamMilestone: () => void;
   dismissRoll: () => void;
   resolveStatEvent: (optionId: string) => void;
   resolveEraAction: (optionId: string) => void;
@@ -925,6 +940,14 @@ const useGameStore = create<GameStore>((set, get) => ({
   eraBonus: null,
   originalTimeline: null,
   discoveryJournal: initialJournal,
+  fateSparks: 2,
+  rewindCharges: 2,
+  textSpeed: 'fast',
+  citiesLived: [],
+  lastDecisionNodeId: null,
+  dreamStagesCompleted: 0,
+  recentDreamMilestone: null,
+  rewindFlashAt: 0,
 
   // Start a new game - go to character creation
   startGame: () => {
@@ -995,6 +1018,12 @@ const useGameStore = create<GameStore>((set, get) => ({
       triggeredEraAges: [],
       eraBonus: null,
       originalTimeline: null,
+      fateSparks: 2,
+      rewindCharges: 2,
+      citiesLived: [character.birthplace],
+      lastDecisionNodeId: null,
+      dreamStagesCompleted: 0,
+      recentDreamMilestone: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -1064,6 +1093,12 @@ const useGameStore = create<GameStore>((set, get) => ({
       triggeredEraAges: [],
       eraBonus: null,
       originalTimeline: null,
+      fateSparks: 2,
+      rewindCharges: 2,
+      citiesLived: [character.birthplace],
+      lastDecisionNodeId: null,
+      dreamStagesCompleted: 0,
+      recentDreamMilestone: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -1339,6 +1374,30 @@ const useGameStore = create<GameStore>((set, get) => ({
       });
     }
 
+    const nextCitiesLived = uniqueStrings([
+      ...state.citiesLived,
+      newCharacter.birthplace,
+      newCharacter.location,
+    ].filter(Boolean));
+
+    const dreamEval = evaluateDreamQuest({
+      character: newCharacter,
+      cast: nextCast,
+      keepsakes: nextKeepsakes,
+      fateStats: nextFateStats,
+      citiesLived: nextCitiesLived,
+      visitedCount: newVisitedNodes.size,
+    });
+    const newlyCompletedDream = dreamEval.completedCount > state.dreamStagesCompleted;
+    const completedDreamStage = newlyCompletedDream
+      ? dreamEval.stages[dreamEval.completedCount - 1]
+      : null;
+    const sparkGain = (newlyCompletedDream ? 1 : 0) + (earnedKeepsake ? 1 : 0);
+    const nextFateSparks = Math.min(3, state.fateSparks + sparkGain);
+    if (newlyCompletedDream) {
+      sfx.milestone();
+    }
+
     set({
       character: newCharacter,
       currentNodeId: choice.nextNodeId,
@@ -1362,12 +1421,232 @@ const useGameStore = create<GameStore>((set, get) => ({
       keepsakes: nextKeepsakes,
       recentKeepsake: earnedKeepsake ?? state.recentKeepsake,
       fateStats: nextFateStats,
+      fateSparks: nextFateSparks,
+      citiesLived: nextCitiesLived,
+      lastDecisionNodeId: currentNode.id,
+      dreamStagesCompleted: Math.max(state.dreamStagesCompleted, dreamEval.completedCount),
+      recentDreamMilestone: completedDreamStage
+        ? {
+            title: `${dreamEval.dreamLabel}: ${completedDreamStage.title}`,
+            reward: '+1 Fate Spark',
+          }
+        : state.recentDreamMilestone,
       originalTimeline,
       discoveryJournal,
       archivedLives,
       hasSavedRun: !isEnd,
       gameEnded: isEnd,
       currentView: isEnd ? 'summary' : 'game',
+    });
+  },
+
+  setTextSpeed: (speed) => set({ textSpeed: speed }),
+
+  dismissDreamMilestone: () => set({ recentDreamMilestone: null }),
+
+  useSparkOnRoll: (mode) => {
+    const state = get();
+    const roll = state.pendingRoll;
+    if (!roll || state.fateSparks <= 0) return;
+
+    const newCharacter = cloneCharacter(state.character);
+    const prevOutcome = roll.outcome;
+    let nextRollNum = roll.roll;
+    let nextChance = roll.chance;
+
+    if (mode === 'nudge') {
+      nextChance = Math.min(96, roll.chance + 18);
+    } else {
+      nextRollNum = Math.floor(Math.random() * 100) + 1;
+    }
+
+    const critThreshold = Math.max(8, Math.floor(nextChance * 0.25));
+    const nextOutcome: RiskRollResult['outcome'] =
+      nextRollNum <= critThreshold
+        ? 'critical'
+        : nextRollNum <= nextChance
+          ? 'success'
+          : 'setback';
+
+    let extraDelta: { health?: number; money?: number; happiness?: number } = {};
+    if (prevOutcome === 'setback' && nextOutcome !== 'setback') {
+      // Reverse setback feel & award a clean breakthrough bounce
+      newCharacter.happiness = clampStat(newCharacter.happiness + 1);
+      newCharacter.money = clampStat(newCharacter.money + (nextOutcome === 'critical' ? 2 : 1));
+      extraDelta = {
+        happiness: 1,
+        money: nextOutcome === 'critical' ? 2 : 1,
+      };
+      if (nextOutcome === 'critical') sfx.rollCritical();
+      else sfx.rollSuccess();
+    } else if (nextOutcome === 'setback') {
+      sfx.rollFail();
+    } else {
+      sfx.rollSuccess();
+    }
+
+    const updatedRoll: RiskRollResult = {
+      ...roll,
+      id: `${roll.id}-spark-${Date.now()}`,
+      chance: nextChance,
+      roll: nextRollNum,
+      outcome: nextOutcome,
+      headline:
+        nextOutcome === 'critical'
+          ? 'FATE REWRITTEN · CRITICAL'
+          : nextOutcome === 'success'
+            ? 'SPARK OVERRIDE · SUCCESS'
+            : 'FATE HELD FIRM',
+      narrative:
+        nextOutcome !== 'setback'
+          ? mode === 'nudge'
+            ? 'You refused to accept the miss — burning a Fate Spark to tip the moment in your favor.'
+            : 'The second roll bent the timeline cleanly toward your side.'
+          : 'Even with a Fate Spark spent, the odds refused to budge this time.',
+      statDelta: nextOutcome !== 'setback' ? extraDelta : roll.statDelta,
+    };
+
+    const nextFateStats: FateStats = {
+      ...state.fateStats,
+      gamblesWon: state.fateStats.gamblesWon + (prevOutcome === 'setback' && nextOutcome !== 'setback' ? 1 : 0),
+      gamblesLost: Math.max(0, state.fateStats.gamblesLost - (prevOutcome === 'setback' && nextOutcome !== 'setback' ? 1 : 0)),
+      criticals: state.fateStats.criticals + (prevOutcome !== 'critical' && nextOutcome === 'critical' ? 1 : 0),
+    };
+
+    set({
+      character: newCharacter,
+      fateSparks: Math.max(0, state.fateSparks - 1),
+      pendingRoll: updatedRoll,
+      fateStats: nextFateStats,
+    });
+  },
+
+  useMidRunRewind: () => {
+    const state = get();
+    if (state.rewindCharges <= 0 || !state.lastDecisionNodeId) return;
+    const targetId = state.lastDecisionNodeId;
+    if (!state.visitedNodes.has(targetId)) return;
+
+    sfx.relive();
+    const snapshot = state.nodeSnapshots[targetId];
+    if (snapshot) {
+      set({
+        character: cloneCharacter(snapshot.character),
+        lifeState: cloneLifeState(snapshot.lifeState),
+        cast: snapshot.cast ? snapshot.cast.map((m) => ({ ...m })) : state.cast,
+        keepsakes: snapshot.keepsakes ? snapshot.keepsakes.map((k) => ({ ...k })) : state.keepsakes,
+        triggeredEraAges: snapshot.triggeredEraAges ? [...snapshot.triggeredEraAges] : state.triggeredEraAges,
+        eraBonus: snapshot.eraBonus ?? null,
+        currentNodeId: targetId,
+        rewindCharges: Math.max(0, state.rewindCharges - 1),
+        lastDecisionNodeId: null,
+        pendingRoll: null,
+        activeStatEvent: null,
+        activeEraAction: null,
+        rewindFlashAt: Date.now(),
+      });
+    } else {
+      set({
+        currentNodeId: targetId,
+        rewindCharges: Math.max(0, state.rewindCharges - 1),
+        lastDecisionNodeId: null,
+        rewindFlashAt: Date.now(),
+      });
+    }
+  },
+
+  triggerWildcardChoice: (wildcard) => {
+    const state = get();
+    const currentNode = state.getCurrentNode();
+    if (!currentNode || !currentNode.choices?.length) return;
+
+    // Pick the first underlying choice to advance the graph cleanly, then apply Wildcard high-stakes roll + relocation
+    const baseChoice = currentNode.choices[0];
+    const roll = Math.floor(Math.random() * 100) + 1;
+    const critThreshold = Math.max(8, Math.floor(wildcard.chance * 0.25));
+    const outcome: RiskRollResult['outcome'] =
+      roll <= critThreshold ? 'critical' : roll <= wildcard.chance ? 'success' : 'setback';
+
+    const effects = outcome !== 'setback' ? wildcard.successEffects : wildcard.failEffects;
+    const newCharacter = cloneCharacter(state.character);
+    if (effects.health) newCharacter.health = clampStat(newCharacter.health + effects.health);
+    if (effects.money) newCharacter.money = clampStat(newCharacter.money + effects.money);
+    if (effects.happiness) newCharacter.happiness = clampStat(newCharacter.happiness + effects.happiness);
+    if (wildcard.targetCity) {
+      newCharacter.location = wildcard.targetCity;
+    }
+
+    const nextNode = state.nodes.find((n) => n.id === baseChoice.nextNodeId);
+    if (nextNode) {
+      newCharacter.age = nextNode.age;
+    }
+
+    const nextVisited = new Set(state.visitedNodes);
+    nextVisited.add(baseChoice.nextNodeId);
+    const nextCitiesLived = uniqueStrings([
+      ...state.citiesLived,
+      newCharacter.birthplace,
+      newCharacter.location,
+    ].filter(Boolean));
+
+    const rollResult: RiskRollResult = {
+      id: `wildcard-roll-${wildcard.id}-${Date.now()}`,
+      choiceId: wildcard.id,
+      choiceText: wildcard.title,
+      chance: wildcard.chance,
+      roll,
+      outcome,
+      tier: 'Long Shot',
+      headline: outcome !== 'setback' ? wildcard.successHeadline.toUpperCase() : wildcard.failHeadline.toUpperCase(),
+      narrative:
+        outcome !== 'setback'
+          ? `Going completely off-script paid off in spectacular fashion.${wildcard.targetCity ? ` You touched down in ${wildcard.targetCity} with a fresh horizon.` : ''}`
+          : `The impulsive swing stung — but it gave you a story nobody else will ever live.${wildcard.targetCity ? ` Still, you made it to ${wildcard.targetCity}.` : ''}`,
+      modifiers: [{ label: 'Wildcard Impulse', delta: 0 }],
+      statDelta: effects,
+      nextNodeId: baseChoice.nextNodeId,
+    };
+
+    const newNodeSnapshots: Record<string, NodeSnapshot> = {
+      ...state.nodeSnapshots,
+      [currentNode.id]: state.nodeSnapshots[currentNode.id] ?? createSnapshot(
+        state.character,
+        state.lifeState,
+        state.cast,
+        state.keepsakes,
+        state.triggeredEraAges,
+        state.eraBonus,
+      ),
+      [baseChoice.nextNodeId]: createSnapshot(
+        newCharacter,
+        state.lifeState,
+        state.cast,
+        state.keepsakes,
+        state.triggeredEraAges,
+        state.eraBonus,
+      ),
+    };
+
+    set({
+      character: newCharacter,
+      currentNodeId: baseChoice.nextNodeId,
+      visitedNodes: nextVisited,
+      nodeSnapshots: newNodeSnapshots,
+      citiesLived: nextCitiesLived,
+      lastDecisionNodeId: currentNode.id,
+      pendingRoll: rollResult,
+      fateStats: {
+        ...state.fateStats,
+        gamblesWon: state.fateStats.gamblesWon + (outcome !== 'setback' ? 1 : 0),
+        gamblesLost: state.fateStats.gamblesLost + (outcome === 'setback' ? 1 : 0),
+        criticals: state.fateStats.criticals + (outcome === 'critical' ? 1 : 0),
+      },
+      lastStatDelta: {
+        health: effects.health,
+        money: effects.money,
+        happiness: effects.happiness,
+        nodeId: baseChoice.nextNodeId,
+      },
     });
   },
 

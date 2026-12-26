@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GitBranch, BookOpen, Volume2, VolumeX, Music, Home } from 'lucide-react';
+import { GitBranch, BookOpen, Volume2, VolumeX, Music, Home, FastForward } from 'lucide-react';
 import Flowchart from '@/components/flowchart/Flowchart';
 import InfoPanel from '@/components/panels/InfoPanel';
 import RiskRollModal from '@/components/panels/RiskRollModal';
@@ -9,6 +9,7 @@ import EraActionModal from '@/components/panels/EraActionModal';
 import useGameStore from '@/store/gameStore';
 import { sfx } from '@/lib/sound';
 import { MOOD_LABELS, resolveMusicMood } from '@/lib/music';
+import { isPureTransitionNode } from '@/lib/dreamQuest';
 
 const GameScreen: React.FC = () => {
   const {
@@ -31,7 +32,20 @@ const GameScreen: React.FC = () => {
     keepsakes,
     eraBonus,
     recentKeepsake,
+    fateSparks,
+    rewindCharges,
+    textSpeed,
+    citiesLived,
+    lastDecisionNodeId,
+    recentDreamMilestone,
+    rewindFlashAt,
+    fateStats,
     makeChoice,
+    triggerWildcardChoice,
+    useSparkOnRoll,
+    useMidRunRewind,
+    setTextSpeed,
+    dismissDreamMilestone,
     dismissRoll,
     resolveStatEvent,
     resolveEraAction,
@@ -47,8 +61,44 @@ const GameScreen: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'story' | 'map'>(() => (isReliveMode ? 'map' : 'story'));
   const [showCausality, setShowCausality] = useState(false);
+  const [showRewindFlash, setShowRewindFlash] = useState(false);
 
   const currentNode = getCurrentNode();
+  const nextNodesForCurrent = getNextNodes(currentNodeId);
+  const isAutoTransitioning =
+    activeTab === 'story' &&
+    !isReliveMode &&
+    !gameEnded &&
+    !pendingRoll &&
+    !activeStatEvent &&
+    !activeEraAction &&
+    isPureTransitionNode(currentNode, nextNodesForCurrent.length);
+
+  // Snappy auto-glide past pure transitional time nodes to eliminate dead-air clicks
+  useEffect(() => {
+    if (!isAutoTransitioning || nextNodesForCurrent.length !== 1) return;
+    const nextTarget = nextNodesForCurrent[0];
+    const timer = window.setTimeout(() => {
+      sfx.continue();
+      navigateToNode(nextTarget.id);
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [isAutoTransitioning, nextNodesForCurrent, navigateToNode]);
+
+  // Cyan time-warp flash when triggering a Mid-Run "What If?" Rewind
+  useEffect(() => {
+    if (!rewindFlashAt) return;
+    setShowRewindFlash(true);
+    const timer = window.setTimeout(() => setShowRewindFlash(false), 650);
+    return () => window.clearTimeout(timer);
+  }, [rewindFlashAt]);
+
+  const handleCycleTextSpeed = () => {
+    sfx.click();
+    const order: Array<'fast' | 'instant' | 'cinematic'> = ['fast', 'instant', 'cinematic'];
+    const next = order[(order.indexOf(textSpeed) + 1) % order.length];
+    setTextSpeed(next);
+  };
 
   const handleNodeClick = (nodeId: string) => {
     if (!currentNode) return;
@@ -160,6 +210,18 @@ const GameScreen: React.FC = () => {
                     eraBonus={eraBonus}
                     recentKeepsake={recentKeepsake}
                     onDismissKeepsake={dismissRecentKeepsake}
+                    fateSparks={fateSparks}
+                    rewindCharges={rewindCharges}
+                    canMidRunRewind={Boolean(rewindCharges > 0 && lastDecisionNodeId && !isReliveMode && !gameEnded)}
+                    onMidRunRewind={useMidRunRewind}
+                    textSpeed={textSpeed}
+                    onCycleTextSpeed={handleCycleTextSpeed}
+                    citiesLived={citiesLived}
+                    fateStats={fateStats}
+                    visitedCount={visitedNodes.size}
+                    recentDreamMilestone={recentDreamMilestone}
+                    onDismissDreamMilestone={dismissDreamMilestone}
+                    onWildcardChoice={triggerWildcardChoice}
                   />
                 </div>
               </motion.div>
@@ -260,10 +322,40 @@ const GameScreen: React.FC = () => {
           </div>
 
           <AnimatePresence>
+            {isAutoTransitioning && currentNode && (
+              <motion.div
+                key={`year-flip-${currentNode.id}`}
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                className="pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-amber-400/45 bg-zinc-950/90 px-4 py-1.5 backdrop-blur-xl shadow-[0_0_24px_rgba(251,191,36,0.28)]"
+              >
+                <FastForward className="h-3.5 w-3.5 text-amber-300 animate-pulse" />
+                <span className="font-mono-meta text-[10px] font-bold uppercase tracking-[0.22em] text-amber-200">
+                  Advancing to {currentNode.year} · Age {currentNode.age}
+                </span>
+              </motion.div>
+            )}
+            {showRewindFlash && (
+              <motion.div
+                key="rewind-flash"
+                initial={{ opacity: 0.7 }}
+                animate={{ opacity: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.6 }}
+                className="pointer-events-none absolute inset-0 z-50 rounded-2xl"
+                style={{
+                  background:
+                    'radial-gradient(circle at center, rgba(34,211,238,0.38) 0%, rgba(14,116,144,0.18) 55%, transparent 100%)',
+                }}
+              />
+            )}
             {pendingRoll && (
               <RiskRollModal
                 key={pendingRoll.id}
                 roll={pendingRoll}
+                fateSparks={fateSparks}
+                onUseSpark={useSparkOnRoll}
                 onDismiss={dismissRoll}
               />
             )}

@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Play, BookMarked, Volume2, VolumeX, Music, Trash2, X, Sparkles, Compass } from 'lucide-react';
+import { Play, BookMarked, Volume2, VolumeX, Music, Trash2, X, Sparkles, Compass, Trophy } from 'lucide-react';
 import useGameStore from '@/store/gameStore';
 import { prettifyTraceToken } from '@/lib/lifeSummary';
 import { getJournalCompletion } from '@/lib/discoveryJournal';
+import { SUPPORTED_CITIES } from '@/data/cityProfiles';
+import { RUN_CHALLENGES } from '@/lib/dreamQuest';
 import DiscoveryJournalModal from '@/components/panels/DiscoveryJournalModal';
 import { sfx } from '@/lib/sound';
 
@@ -23,6 +25,7 @@ const WHAT_IF_PROMPTS = [
 const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
   const [showArchive, setShowArchive] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
+  const [showChallenges, setShowChallenges] = useState(false);
   const [promptIndex, setPromptIndex] = useState(0);
 
   const {
@@ -46,6 +49,36 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
 
   const journalProgress = getJournalCompletion(discoveryJournal);
   const mostRecentLife = archivedLives[0] ?? null;
+  const completedChallengeIds = new Set(
+    RUN_CHALLENGES.filter((ch) =>
+      archivedLives.some((life) =>
+        ch.check({
+          character: {
+            name: life.name,
+            gender: life.gender,
+            birthplace: life.birthplace,
+            location: life.location,
+            birthYear: life.birthYear,
+            age: life.age,
+            occupation: life.occupation,
+            health: life.health,
+            money: life.money,
+            happiness: life.happiness,
+            personality: [],
+            skills: [],
+          },
+          lifeQuality: life.lifeQuality,
+          citiesLived: Array.from(new Set([life.birthplace, life.location].filter(Boolean))),
+          cast: life.closestBond
+            ? [{ bond: life.closestBond.bond, status: 'close' }]
+            : [],
+          keepsakes: (life.keepsakeNames ?? []).map((name) => ({ name })),
+          fateStats: { gamblesWon: 0, gamblesLost: 0, criticals: 0, crisesSurvived: 0, breakthroughs: 0 },
+          arcs: life.arcs,
+        }),
+      ),
+    ).map((c) => c.id),
+  );
 
   const handleStart = () => {
     sfx.choice();
@@ -61,6 +94,20 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
     <div className="fixed inset-0 overflow-y-auto bg-transparent">
       {/* Top utility bar */}
       <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
+        <button
+          onClick={() => {
+            sfx.click();
+            setShowChallenges(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 backdrop-blur-md px-3 py-2 text-[11px] uppercase tracking-[0.18em] text-zinc-300 hover:border-amber-400/60 hover:text-amber-300 transition-all"
+        >
+          <Trophy className="h-3.5 w-3.5 text-amber-400" />
+          <span className="hidden sm:inline">Challenges</span>
+          <span className="font-mono-meta text-amber-300">
+            {completedChallengeIds.size}/{RUN_CHALLENGES.length}
+          </span>
+        </button>
+
         <button
           onClick={() => {
             sfx.click();
@@ -248,7 +295,7 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             transition={{ delay: 0.85, duration: 0.6 }}
             className="font-mono-meta mt-5 text-center text-[10px] uppercase tracking-[0.2em] text-zinc-500"
           >
-            7 Global Cities · Risky Crossroads · Infinite Rewinds
+            {SUPPORTED_CITIES.length} Global Cities · Risky Crossroads · Infinite Rewinds
           </motion.p>
         </motion.div>
 
@@ -375,6 +422,79 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             journal={discoveryJournal}
             onClose={() => setShowJournal(false)}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Run Challenges Modal */}
+      <AnimatePresence>
+        {showChallenges && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            onClick={() => setShowChallenges(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-panel flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden"
+            >
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-amber-400">
+                    Multiverse Challenges
+                  </h2>
+                  <p className="font-mono-meta text-xs text-zinc-400 mt-0.5">
+                    {completedChallengeIds.size} of {RUN_CHALLENGES.length} completed across archived lives
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowChallenges(false)}
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white transition-colors"
+                  aria-label="Close challenges"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {RUN_CHALLENGES.map((ch) => {
+                  const done = completedChallengeIds.has(ch.id);
+                  return (
+                    <div
+                      key={ch.id}
+                      className={`rounded-xl border p-3.5 transition-all ${
+                        done
+                          ? 'border-amber-400/55 bg-amber-400/12 shadow-[0_0_20px_rgba(251,191,36,0.16)]'
+                          : 'border-white/10 bg-black/45'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-sm font-bold ${done ? 'text-amber-200' : 'text-white'}`}>
+                          {ch.title}
+                        </span>
+                        <span
+                          className={`font-mono-meta rounded-md border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.14em] ${
+                            done
+                              ? 'border-amber-400/60 bg-amber-400/20 text-amber-200'
+                              : 'border-white/15 bg-white/5 text-zinc-400'
+                          }`}
+                        >
+                          {done ? '✓ Done' : ch.badge}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                        {ch.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

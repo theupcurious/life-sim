@@ -137,8 +137,10 @@ const MOOD_CONFIGS: Record<MusicMood, MoodConfig> = {
 // Subtle city tonal transposition (in semitones) so each city feels distinct
 const CITY_TRANSPOSE: Record<string, number> = {
   Tokyo: 0,
+  Seoul: 4,
   Beijing: -2,
   Shanghai: 2,
+  London: -4,
   'New York': -3,
   'San Francisco': 1,
   Toronto: -1,

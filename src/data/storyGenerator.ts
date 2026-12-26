@@ -166,6 +166,20 @@ function getCityGameplay(profile: CityProfile): CityGameplay {
       risk: 'low',
       chapterPools: ['stable-organizations', 'quiet-reinvention'],
     },
+    Seoul: {
+      industries: ['technology', 'media', 'creative'],
+      familyPressure: 'high',
+      mobility: 'high',
+      risk: 'medium',
+      chapterPools: ['high-ambition-urban-climb', 'arts-underground'],
+    },
+    London: {
+      industries: ['finance', 'media', 'creative'],
+      familyPressure: 'low',
+      mobility: 'high',
+      risk: 'medium',
+      chapterPools: ['global-finance', 'arts-underground'],
+    },
     Beijing: {
       industries: ['institutional', 'technology', 'public-service'],
       familyPressure: 'high',
@@ -2065,6 +2079,66 @@ function getCityEraEvent(character: Character, profile: CityProfile): StoryNode 
     };
   }
 
+  if (city === 'Seoul' && adultYear >= 1997 && adultYear <= 2002) {
+    return {
+      id: 'era-event',
+      type: 'event',
+      year: adultYear,
+      age: 24,
+      title: 'The IMF Winter',
+      description: `The 1997 financial crisis hits Seoul like an earthquake. Families queue to donate gold rings while lifelong companies vanish overnight. ${character.name} enters adulthood in a city forced to reinvent itself at breakneck speed — where broadband, grit, and reinvention become survival instincts.`,
+      imagePrompt: `pixel art 1998 Seoul winter neon street scene`,
+      position: { x: 0, y: 0 },
+      visited: false,
+      category: 'career',
+    };
+  }
+
+  if (city === 'Seoul' && adultYear >= 2012 && adultYear <= 2024) {
+    return {
+      id: 'era-event',
+      type: 'event',
+      year: adultYear,
+      age: 24,
+      title: 'The Seoul Wave',
+      description: `Suddenly the whole world is watching Seoul — its cinema, music, design, and startups. ${character.name} feels the electric charge of a city at the center of global culture, paired with the quiet pressure of keeping pace when everything moves twice as fast.`,
+      imagePrompt: `pixel art neon twilight Seoul skyline Han River scene`,
+      position: { x: 0, y: 0 },
+      visited: false,
+      category: 'career',
+    };
+  }
+
+  if (city === 'London' && adultYear >= 2008 && adultYear <= 2013) {
+    return {
+      id: 'era-event',
+      type: 'event',
+      year: adultYear,
+      age: 24,
+      title: 'Between Crash & Torchlight',
+      description: `Canary Wharf reels from the global financial crash, yet just across the river East London blooms with studios and the 2012 Olympic summer fills the city with rare warmth. ${character.name} learns how London holds austerity and audacity on the very same street.`,
+      imagePrompt: `pixel art rainy twilight London Thames skyline scene`,
+      position: { x: 0, y: 0 },
+      visited: false,
+      category: 'career',
+    };
+  }
+
+  if (city === 'London' && adultYear >= 2016 && adultYear <= 2024) {
+    return {
+      id: 'era-event',
+      type: 'event',
+      year: adultYear,
+      age: 24,
+      title: 'A Capital at a Crossroads',
+      description: `London argues late into the night over borders, identity, and the cost of staying, yet its theatres, bookshops, and studios never stop humming. ${character.name} discovers that building a life here means choosing what to hold onto while the city constantly remakes itself.`,
+      imagePrompt: `pixel art dusk London skyline Big Ben and Shard scene`,
+      position: { x: 0, y: 0 },
+      visited: false,
+      category: 'random',
+    };
+  }
+
   return null;
 }
 
@@ -3134,6 +3208,16 @@ export function generateRandomCharacter(): Character {
       male: ['Haruto', 'Ren', 'Sota', 'Kaito', 'Yuma'],
       female: ['Yui', 'Aoi', 'Hina', 'Sakura', 'Mio'],
       nonbinary: ['Akira', 'Haru', 'Sora', 'Nao', 'Rei'],
+    },
+    'South Korea': {
+      male: ['Minjun', 'Jiwon', 'Seojun', 'Dohyun', 'Hyunwoo'],
+      female: ['Seoyeon', 'Jisoo', 'Haerin', 'Yuna', 'Sujin'],
+      nonbinary: ['Jiwon', 'Sora', 'Haneul', 'Yoon', 'Siwoo'],
+    },
+    'United Kingdom': {
+      male: ['Oliver', 'Arthur', 'Theo', 'Callum', 'Jude'],
+      female: ['Clara', 'Imogen', 'Freya', 'Eleanor', 'Zara'],
+      nonbinary: ['Rowan', 'Ellis', 'Wren', 'Sam', 'Morgan'],
     },
     China: {
       male: ['Wei', 'Jian', 'Ming', 'Hao', 'Yu'],

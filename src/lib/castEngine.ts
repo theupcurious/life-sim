@@ -31,6 +31,18 @@ const CITY_CAST_NAMES: Record<string, CityCastPool> = {
     partner: ['Aoi Nishimura', 'Takumi Hoshino', 'Kana Fujita'],
     rival: ['Daichi Kuroda', 'Rei Taniguchi'],
   },
+  Seoul: {
+    friend: ['Minho Park', 'Jisoo Han', 'Taeyang Cho'],
+    mentor: ['Prof. Eunji Kang', 'Director Sanghoon Yoon'],
+    partner: ['Seoyeon Lim', 'Dojun Shin', 'Nari Jung'],
+    rival: ['Hyunjin Baek', 'Sora Kwon'],
+  },
+  London: {
+    friend: ['Callum Wright', 'Priya Shah', 'Imogen Clarke'],
+    mentor: ['Prof. Alistair Finch', 'Dame Harriet Brooks'],
+    partner: ['Theo Bennett', 'Eleanor Vance', 'Zara Mensah'],
+    rival: ['Sebastian Cross', 'Freya Aldridge'],
+  },
   Beijing: {
     friend: ['Lin Hao', 'Zhiyu Chen', 'Mingxuan Zhao'],
     mentor: ['Prof. Wenbo Shen', 'Teacher Xiulan Gu'],

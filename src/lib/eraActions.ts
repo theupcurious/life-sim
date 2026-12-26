@@ -90,6 +90,8 @@ export function checkEraActionPrompt(
 
   const traits = new Set(character.personality.map((t) => t.toLowerCase()));
   const hasMetCast = cast.some((m) => m.status !== 'unmet' && m.status !== 'passed');
+  const activeRival = cast.find((m) => m.role === 'rival' && m.status !== 'unmet' && m.status !== 'passed');
+  const activeMentor = cast.find((m) => m.role === 'mentor' && m.status !== 'unmet' && m.status !== 'passed');
   const stressed = character.health <= 2 || character.happiness <= 2;
   const investChance = Math.min(82, 65 + (traits.has('analytical') ? 10 : 0) + (traits.has('ambitious') ? 5 : 0));
 
@@ -109,15 +111,38 @@ export function checkEraActionPrompt(
       tag: stressed ? '+2 Health · +1 Happy' : '+2 Health',
       effects: { health: 2, happiness: stressed ? 1 : 0 },
     },
-    {
-      id: 'era-study',
-      label: 'Sharpen Your Craft',
-      description: 'Devote quiet evenings to study and preparation. Grants +12% odds on your next risky leap.',
-      tag: '+12% Next Leap · Mentor Bond',
-      effects: {},
-      eraBonus: { label: 'Seasoned Prep', delta: 12 },
-      boostCast: true,
-    },
+    activeMentor
+      ? {
+          id: 'era-mentor-intro',
+          label: `Meet ${activeMentor.name} for an Intro`,
+          description: `Ask your mentor ${activeMentor.name} to open a door and critique your next move. Grants +16% odds on your next risky leap.`,
+          tag: '+16% Next Leap · Mentor Bond',
+          effects: {},
+          eraBonus: { label: `${activeMentor.name.split(' ')[0]}'s Intro`, delta: 16 },
+          boostCast: true,
+        }
+      : {
+          id: 'era-study',
+          label: 'Sharpen Your Craft',
+          description: 'Devote quiet evenings to study and preparation. Grants +14% odds on your next risky leap.',
+          tag: '+14% Next Leap · Mentor Bond',
+          effects: {},
+          eraBonus: { label: 'Seasoned Prep', delta: 14 },
+          boostCast: true,
+        },
+    ...(activeRival
+      ? [
+          {
+            id: 'era-rival-parley',
+            label: `Clear the Air with ${activeRival.name}`,
+            description: `Turn old rivalry with ${activeRival.name} into mutual respect over a late-night drink.`,
+            tag: '+1 Happy · +10% Next Leap',
+            effects: { happiness: 1 },
+            eraBonus: { label: 'Rival Respect', delta: 10 },
+            boostCast: true,
+          },
+        ]
+      : []),
     hasMetCast && character.money >= 2
       ? {
           id: 'era-invest',

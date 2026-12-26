@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, Sparkles, TrendingDown, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Dices, Sparkles, TrendingDown, CheckCircle2, ArrowRight, RotateCcw, Zap } from 'lucide-react';
 import type { RiskRollResult } from '@/lib/riskEngine';
 import { sfx } from '@/lib/sound';
 
 interface RiskRollModalProps {
   roll: RiskRollResult;
+  fateSparks?: number;
+  onUseSpark?: (mode: 'nudge' | 'reroll') => void;
   onDismiss: () => void;
 }
 
-const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
+const RiskRollModal: React.FC<RiskRollModalProps> = ({
+  roll,
+  fateSparks = 0,
+  onUseSpark,
+  onDismiss,
+}) => {
   const [revealed, setRevealed] = useState(false);
   const [displayNumber, setDisplayNumber] = useState<number>(50);
 
@@ -95,8 +102,12 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
     >
       <motion.div
         initial={{ scale: 0.94, y: 16 }}
-        animate={{ scale: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
+        animate={
+          revealed && roll.outcome === 'setback'
+            ? { scale: 1, y: 0, x: [0, -7, 6, -4, 3, 0] }
+            : { scale: 1, y: 0, x: 0 }
+        }
+        transition={{ duration: revealed && roll.outcome === 'setback' ? 0.36 : 0.25 }}
         className={`w-full max-w-lg rounded-2xl border bg-zinc-950/95 p-6 ${outcomeStyle.border} ${outcomeStyle.glow}`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
@@ -214,6 +225,45 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
           )}
         </div>
 
+        {/* Interactive Push-Your-Luck Fate Spark Controls on Setback */}
+        {revealed && roll.outcome === 'setback' && fateSparks > 0 && onUseSpark && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-4 rounded-xl border border-amber-400/35 bg-amber-400/10 p-3"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="font-mono-meta inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                Defy Fate · {fateSparks} {fateSparks === 1 ? 'Spark' : 'Sparks'} Left
+              </span>
+              {roll.roll - roll.chance <= 18 && (
+                <span className="font-mono-meta text-[9px] uppercase tracking-[0.16em] text-emerald-300">
+                  Near Miss! (+18% guarantees win)
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {roll.roll - roll.chance <= 18 && (
+                <button
+                  onClick={() => onUseSpark('nudge')}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-400/15 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200 hover:bg-emerald-400 hover:text-black transition-all"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  Force Fate (+18%)
+                </button>
+              )}
+              <button
+                onClick={() => onUseSpark('reroll')}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-400/15 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-amber-200 hover:bg-amber-400 hover:text-black transition-all"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Re-Roll Destiny
+              </button>
+            </div>
+          </motion.div>
+        )}
+
         <div className="mt-5 flex justify-end">
           <button
             onClick={() => {
@@ -225,7 +275,7 @@ const RiskRollModal: React.FC<RiskRollModalProps> = ({ roll, onDismiss }) => {
                 onDismiss();
               }
             }}
-            className="inline-flex items-center gap-2 border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.22em] text-white transition-all hover:border-amber-400 hover:bg-amber-400 hover:text-black"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold uppercase tracking-[0.22em] text-white transition-all hover:border-amber-400 hover:bg-amber-400 hover:text-black"
           >
             {revealed ? 'Continue' : 'Skip Roll'}
             <ArrowRight className="h-3.5 w-3.5" />
