@@ -11,6 +11,7 @@ interface SceneStageProps {
   birthplace: string;
   location: string;
   isCrisis?: boolean;
+  hideCaption?: boolean;
 }
 
 type SceneArtworkKey =
@@ -84,6 +85,7 @@ const SceneStage: React.FC<SceneStageProps> = ({
   birthplace,
   location,
   isCrisis = false,
+  hideCaption = false,
 }) => {
   const artKey = resolveSceneArtwork(node);
   const activeCity = location || birthplace || 'Tokyo';
@@ -242,6 +244,7 @@ const SceneStage: React.FC<SceneStageProps> = ({
       <div className="film-grain-overlay pointer-events-none absolute inset-0 opacity-[0.04]" />
 
       {/* Cinematic Lower Location & Era Caption */}
+      {!hideCaption && (
       <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-zinc-950/60 backdrop-blur-xl px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em] text-amber-100 shadow-[0_6px_18px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.18)]">
@@ -272,6 +275,7 @@ const SceneStage: React.FC<SceneStageProps> = ({
           {node.year} · Age {node.age}
         </span>
       </div>
+      )}
     </div>
   );
 };

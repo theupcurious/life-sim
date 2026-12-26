@@ -27,6 +27,7 @@ import {
 } from '@/lib/discoveryJournal';
 import { evaluateDreamQuest } from '@/lib/dreamQuest';
 import type { WildcardChoice } from '@/lib/wildcards';
+import { resolveFocusAction, type FocusActionId } from '@/lib/focusActions';
 
 const ACTIVE_RUN_STORAGE_KEY = 'if-lifesim-active-run-v1';
 const ARCHIVE_STORAGE_KEY = 'if-lifesim-archive-v1';
@@ -243,6 +244,8 @@ interface GameStore extends GameState {
   dreamStagesCompleted: number;
   recentDreamMilestone: { title: string; reward: string } | null;
   rewindFlashAt: number;
+  focusEnergy: number;
+  recentFocusToast: string | null;
   
   // Actions
   startGame: () => void;
@@ -251,6 +254,9 @@ interface GameStore extends GameState {
   resumeSavedGame: () => void;
   makeChoice: (choiceId: string) => void;
   triggerWildcardChoice: (wildcard: WildcardChoice) => void;
+  performFocusAction: (actionId: FocusActionId) => void;
+  dismissFocusToast: () => void;
+  lockTimedRoll: (needlePosition: number) => void;
   useSparkOnRoll: (mode: 'nudge' | 'reroll') => void;
   useMidRunRewind: () => void;
   setTextSpeed: (speed: 'instant' | 'fast' | 'cinematic') => void;
@@ -948,6 +954,8 @@ const useGameStore = create<GameStore>((set, get) => ({
   dreamStagesCompleted: 0,
   recentDreamMilestone: null,
   rewindFlashAt: 0,
+  focusEnergy: 3,
+  recentFocusToast: null,
 
   // Start a new game - go to character creation
   startGame: () => {
@@ -1024,6 +1032,8 @@ const useGameStore = create<GameStore>((set, get) => ({
       lastDecisionNodeId: null,
       dreamStagesCompleted: 0,
       recentDreamMilestone: null,
+      focusEnergy: 3,
+      recentFocusToast: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -1099,6 +1109,8 @@ const useGameStore = create<GameStore>((set, get) => ({
       lastDecisionNodeId: null,
       dreamStagesCompleted: 0,
       recentDreamMilestone: null,
+      focusEnergy: 3,
+      recentFocusToast: null,
       hasSavedRun: true,
       isReliveMode: false,
       gameStarted: true,
@@ -1422,6 +1434,7 @@ const useGameStore = create<GameStore>((set, get) => ({
       recentKeepsake: earnedKeepsake ?? state.recentKeepsake,
       fateStats: nextFateStats,
       fateSparks: nextFateSparks,
+      focusEnergy: Math.min(3, state.focusEnergy + 2),
       citiesLived: nextCitiesLived,
       lastDecisionNodeId: currentNode.id,
       dreamStagesCompleted: Math.max(state.dreamStagesCompleted, dreamEval.completedCount),
@@ -1443,6 +1456,121 @@ const useGameStore = create<GameStore>((set, get) => ({
   setTextSpeed: (speed) => set({ textSpeed: speed }),
 
   dismissDreamMilestone: () => set({ recentDreamMilestone: null }),
+
+  dismissFocusToast: () => set({ recentFocusToast: null }),
+
+  performFocusAction: (actionId) => {
+    const state = get();
+    if (state.focusEnergy <= 0 || state.gameEnded) return;
+
+    const outcome = resolveFocusAction(actionId, state.character, state.cast, state.eraBonus);
+    const newCharacter = cloneCharacter(state.character);
+    if (outcome.healthDelta) newCharacter.health = clampStat(newCharacter.health + outcome.healthDelta);
+    if (outcome.moneyDelta) newCharacter.money = clampStat(newCharacter.money + outcome.moneyDelta);
+    if (outcome.happinessDelta) newCharacter.happiness = clampStat(newCharacter.happiness + outcome.happinessDelta);
+
+    let nextCast = state.cast;
+    if (outcome.boostedCastName) {
+      nextCast = state.cast.map((m) =>
+        m.name === outcome.boostedCastName ? { ...m, bond: Math.min(5, m.bond + 1) } : m,
+      );
+    }
+
+    sfx.milestone();
+
+    set({
+      character: newCharacter,
+      cast: nextCast,
+      eraBonus: outcome.nextEraBonus,
+      focusEnergy: Math.max(0, state.focusEnergy - 1),
+      recentFocusToast: outcome.toast,
+      lastStatDelta:
+        outcome.healthDelta || outcome.moneyDelta || outcome.happinessDelta
+          ? {
+              health: outcome.healthDelta || undefined,
+              money: outcome.moneyDelta || undefined,
+              happiness: outcome.happinessDelta || undefined,
+              nodeId: state.currentNodeId,
+            }
+          : state.lastStatDelta,
+    });
+  },
+
+  lockTimedRoll: (needlePosition) => {
+    const state = get();
+    const roll = state.pendingRoll;
+    if (!roll) return;
+
+    const clamped = Math.max(1, Math.min(100, Math.round(needlePosition)));
+    const critThreshold = Math.max(8, Math.floor(roll.chance * 0.25));
+    const nextOutcome: RiskRollResult['outcome'] =
+      clamped <= critThreshold
+        ? 'critical'
+        : clamped <= roll.chance
+          ? 'success'
+          : 'setback';
+
+    const prevOutcome = roll.outcome;
+    const newCharacter = cloneCharacter(state.character);
+    let statDelta = roll.statDelta;
+
+    if (prevOutcome === 'setback' && nextOutcome !== 'setback') {
+      newCharacter.happiness = clampStat(newCharacter.happiness + 1);
+      newCharacter.money = clampStat(newCharacter.money + (nextOutcome === 'critical' ? 2 : 1));
+      statDelta = {
+        happiness: 1,
+        money: nextOutcome === 'critical' ? 2 : 1,
+      };
+    } else if (prevOutcome !== 'setback' && nextOutcome === 'setback') {
+      newCharacter.happiness = clampStat(newCharacter.happiness - 1);
+      statDelta = { happiness: -1 };
+    }
+
+    if (nextOutcome === 'critical') sfx.rollCritical();
+    else if (nextOutcome === 'success') sfx.rollSuccess();
+    else sfx.rollFail();
+
+    set({
+      character: newCharacter,
+      pendingRoll: {
+        ...roll,
+        roll: clamped,
+        outcome: nextOutcome,
+        headline:
+          nextOutcome === 'critical'
+            ? 'PERFECT TIMING · CRITICAL'
+            : nextOutcome === 'success'
+              ? 'LOCKED IN · SUCCESS'
+              : 'OFF THE MARK · SETBACK',
+        narrative:
+          nextOutcome === 'critical'
+            ? 'Razor-sharp timing hit the golden zone — turning this crossroad into a defining triumph.'
+            : nextOutcome === 'success'
+              ? 'You locked the moment inside the window and carried the leap home.'
+              : 'The needle slipped past the threshold. Spend a Fate Spark to defy fate, or wear the scar.',
+        statDelta,
+      },
+      fateStats: {
+        ...state.fateStats,
+        gamblesWon:
+          state.fateStats.gamblesWon +
+          (prevOutcome === 'setback' && nextOutcome !== 'setback' ? 1 : 0) -
+          (prevOutcome !== 'setback' && nextOutcome === 'setback' ? 1 : 0),
+        gamblesLost: Math.max(
+          0,
+          state.fateStats.gamblesLost +
+            (prevOutcome !== 'setback' && nextOutcome === 'setback' ? 1 : 0) -
+            (prevOutcome === 'setback' && nextOutcome !== 'setback' ? 1 : 0),
+        ),
+        criticals: Math.max(
+          0,
+          state.fateStats.criticals +
+            (prevOutcome !== 'critical' && nextOutcome === 'critical' ? 1 : 0) -
+            (prevOutcome === 'critical' && nextOutcome !== 'critical' ? 1 : 0),
+        ),
+      },
+    });
+  },
 
   useSparkOnRoll: (mode) => {
     const state = get();
