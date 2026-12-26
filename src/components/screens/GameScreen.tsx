@@ -152,7 +152,6 @@ const GameScreen: React.FC = () => {
     triggerWildcardChoice,
     performFocusAction,
     dismissFocusToast,
-    lockTimedRoll,
     useSparkOnRoll,
     useMidRunRewind,
     setTextSpeed,
@@ -917,7 +916,6 @@ const GameScreen: React.FC = () => {
             key={pendingRoll.id}
             roll={pendingRoll}
             fateSparks={fateSparks}
-            onLockRoll={lockTimedRoll}
             onUseSpark={useSparkOnRoll}
             onDismiss={dismissRoll}
           />

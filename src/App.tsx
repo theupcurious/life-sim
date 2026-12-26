@@ -1,28 +1,16 @@
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import useGameStore from '@/store/gameStore';
-import TitleScreen from '@/components/screens/TitleScreen';
-import CharacterCreationScreen from '@/components/screens/CharacterCreationScreen';
-import GameScreen from '@/components/screens/GameScreen';
-import SummaryScreen from '@/components/screens/SummaryScreen';
+import useOneYearStore from '@/store/oneYearStore';
+import YearTitleScreen from '@/components/screens/YearTitleScreen';
+import YearCreateScreen from '@/components/screens/YearCreateScreen';
+import YearGameScreen from '@/components/screens/YearGameScreen';
+import YearSummaryScreen from '@/components/screens/YearSummaryScreen';
 import LivingBackdrop, { type AtmosphereWeather } from '@/components/visuals/LivingBackdrop';
 import { musicEngine, resolveMusicMood } from '@/lib/music';
 import './App.css';
 
 function App() {
-  const {
-    currentView,
-    gameStarted,
-    gameEnded,
-    isReliveMode,
-    character,
-    musicEnabled,
-    pendingRoll,
-    activeStatEvent,
-    startGame,
-    createCharacter,
-    createRandomCharacter,
-  } = useGameStore();
+  const { view, month, player, musicEnabled } = useOneYearStore();
 
   useEffect(() => {
     musicEngine.bindAutoUnlock();
@@ -30,54 +18,39 @@ function App() {
 
   useEffect(() => {
     const mood = resolveMusicMood({
-      currentView,
-      isReliveMode,
-      age: character.age,
+      currentView: view,
+      isReliveMode: false,
+      age: 24 + Math.round((month / 12) * 16),
     });
-    musicEngine.setContext(mood, character.location || character.birthplace || undefined);
+    musicEngine.setContext(mood, player.city);
     if (musicEnabled) {
       musicEngine.ensureStarted();
     }
-  }, [currentView, isReliveMode, character.age, character.location, character.birthplace, musicEnabled]);
+  }, [view, month, player.city, musicEnabled]);
 
   const weather: AtmosphereWeather =
-    activeStatEvent?.kind === 'crisis' ||
-    (currentView === 'game' &&
-      character.age >= 12 &&
-      (character.health === 0 || character.happiness === 0 || (character.money === 0 && character.age >= 16)))
+    view === 'game' && (player.cash < player.rent || player.energy < 25)
       ? 'crisis'
-      : activeStatEvent?.kind === 'breakthrough' || pendingRoll?.outcome === 'critical'
+      : view === 'summary' || month === 12
         ? 'breakthrough'
-        : isReliveMode
-          ? 'relive'
-          : 'clear';
+        : 'clear';
 
   return (
     <div className="relative min-h-screen bg-zinc-950 text-white">
-      <LivingBackdrop
-        currentView={currentView}
-        age={character.age}
-        city={character.location || character.birthplace || 'Tokyo'}
-        weather={weather}
-      />
+      {view !== 'game' && (
+        <LivingBackdrop
+          currentView={view}
+          age={26}
+          city={player.city}
+          weather={weather}
+        />
+      )}
       <div className="relative z-10">
         <AnimatePresence mode="wait">
-          {currentView === 'title' && (
-            <TitleScreen key="title" onStart={startGame} />
-          )}
-          {currentView === 'create' && (
-            <CharacterCreationScreen 
-              key="create" 
-              onCreate={createCharacter}
-              onRandom={createRandomCharacter}
-            />
-          )}
-          {currentView === 'game' && gameStarted && (
-            <GameScreen key="game" />
-          )}
-          {currentView === 'summary' && gameEnded && (
-            <SummaryScreen key="summary" />
-          )}
+          {view === 'title' && <YearTitleScreen key="title" />}
+          {view === 'create' && <YearCreateScreen key="create" />}
+          {view === 'game' && <YearGameScreen key="game" />}
+          {view === 'summary' && <YearSummaryScreen key="summary" />}
         </AnimatePresence>
       </div>
     </div>
