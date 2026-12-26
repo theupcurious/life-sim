@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { Shuffle, Dices } from 'lucide-react';
 import type { CharacterInput } from '@/types/game';
 import { CITY_PROFILES, SUPPORTED_CITIES } from '@/data/cityProfiles';
-import CitySkyline from '@/components/panels/CitySkyline';
+import { CITY_VISTA_FILES } from '@/data/cityArtwork';
+import AgingPortrait from '@/components/visuals/AgingPortrait';
 import { sfx } from '@/lib/sound';
 
 interface CharacterCreationScreenProps {
@@ -159,11 +160,11 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                   {selectedCityProfile.city}, {selectedCityProfile.country}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {SUPPORTED_CITIES.map((cityName) => {
                   const profile = CITY_PROFILES[cityName];
                   const isSelected = input.birthplace === cityName;
-                  const gradId = `create-sky-${cityName.toLowerCase().replace(/\s+/g, '-')}`;
+                  const vistaSrc = CITY_VISTA_FILES[cityName];
 
                   return (
                     <button
@@ -173,43 +174,37 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
                         sfx.click();
                         setInput(prev => ({ ...prev, birthplace: cityName }));
                       }}
-                      className={`group relative overflow-hidden rounded-xl border text-left transition-all ${
+                      className={`group relative overflow-hidden rounded-xl border text-left transition-all duration-300 ${
                         isSelected
-                          ? 'border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.25)]'
-                          : 'border-white/15 hover:border-white/40'
+                          ? 'border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.32)] scale-[1.01]'
+                          : 'border-white/15 hover:border-white/45 hover:scale-[1.01]'
                       }`}
                     >
-                      <div className="relative h-14 w-full overflow-hidden">
-                        <svg
-                          viewBox="0 0 96 54"
-                          preserveAspectRatio="xMidYMax slice"
-                          className="h-full w-full"
-                        >
-                          <defs>
-                            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor={profile.palette.skyTop} />
-                              <stop offset="100%" stopColor={profile.palette.skyBottom} />
-                            </linearGradient>
-                          </defs>
-                          <rect width="96" height="54" fill={`url(#${gradId})`} />
-                          <CitySkyline
-                            city={cityName}
-                            foregroundColor={profile.palette.skylineDark}
-                            backgroundColor={profile.palette.skylineLight}
-                            isNight={false}
-                            maskIdSuffix={`create-${cityName.replace(/\s+/g, '')}`}
-                          />
-                          <rect x="0" y="46" width="96" height="8" fill={profile.palette.skylineDark} />
-                        </svg>
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
-                        <div className="absolute bottom-1 left-2 right-2 flex items-baseline justify-between">
-                          <span className={`text-xs font-bold tracking-wide ${isSelected ? 'text-amber-300' : 'text-white'}`}>
+                      <div className="relative h-[74px] w-full overflow-hidden bg-zinc-950">
+                        <img
+                          src={vistaSrc}
+                          alt={`${cityName} skyline`}
+                          className={`h-full w-full object-cover object-center transition-transform duration-700 ease-out ${
+                            isSelected ? 'scale-105 brightness-100' : 'brightness-[0.82] group-hover:scale-110 group-hover:brightness-95'
+                          }`}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                        <div
+                          className="absolute inset-x-0 top-0 h-px opacity-60"
+                          style={{ background: isSelected ? '#fbbf24' : 'rgba(255,255,255,0.2)' }}
+                        />
+                        <div className="absolute bottom-1.5 left-2.5 right-2 flex items-center justify-between gap-1">
+                          <span className={`text-xs font-bold tracking-wide drop-shadow ${isSelected ? 'text-amber-300' : 'text-white'}`}>
                             {cityName}
                           </span>
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full shadow-[0_0_8px_currentColor]"
+                            style={{ backgroundColor: profile.palette.neon, color: profile.palette.neon }}
+                          />
                         </div>
                       </div>
-                      <div className={`px-2 py-1.5 text-[9px] uppercase tracking-[0.14em] ${
-                        isSelected ? 'bg-amber-400/15 text-amber-200' : 'bg-black/60 text-zinc-500'
+                      <div className={`font-mono-meta px-2.5 py-1.5 text-[9px] uppercase tracking-[0.14em] transition-colors ${
+                        isSelected ? 'bg-amber-400/18 text-amber-200' : 'bg-black/70 text-zinc-400'
                       }`}>
                         {profile.gameplay.riskAppetite} · {profile.gameplay.dominantIndustries[0]}
                       </div>
@@ -358,7 +353,32 @@ const CharacterCreationScreen: React.FC<CharacterCreationScreenProps> = ({
             exit={{ opacity: 0, x: -50 }}
             className="space-y-6"
           >
-            <h2 className="text-2xl font-bold text-amber-400 mb-6">Ready to begin?</h2>
+            <div className="flex items-center gap-4">
+              <AgingPortrait
+                character={{
+                  name: input.name || 'Traveler',
+                  gender: input.gender,
+                  birthplace: input.birthplace,
+                  location: input.birthplace,
+                  birthYear: input.birthYear,
+                  age: 30,
+                  health: 5,
+                  money: 3,
+                  happiness: 4,
+                  occupation: 'Dreamer',
+                  personality: input.personalityTraits,
+                  skills: [],
+                  childhoodDream: input.childhoodDream,
+                }}
+                size="lg"
+              />
+              <div>
+                <h2 className="font-display text-2xl font-bold text-amber-400">Ready to begin?</h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  A glimpse of {input.name || 'your character'} in their prime.
+                </p>
+              </div>
+            </div>
 
             <div className="glass-panel p-6 space-y-4">
               <div className="flex justify-between">

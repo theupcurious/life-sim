@@ -52,13 +52,12 @@ const STAGE_RING: Record<LifeStage, { border: string; glow: string; bg: string; 
 };
 
 const SIZE_CLASSES: Record<NonNullable<AgingPortraitProps['size']>, string> = {
-  sm: 'h-11 w-11 rounded-xl',
-  md: 'h-14 w-14 rounded-xl',
-  lg: 'h-20 w-20 rounded-2xl',
+  sm: 'h-12 w-12 rounded-2xl',
+  md: 'h-[60px] w-[60px] rounded-2xl',
+  lg: 'h-[88px] w-[88px] rounded-2xl',
 };
 
-// Populate with '/portraits/<gender>-<stage>.jpg' when female/nonbinary painted portraits exist on disk.
-const GENDER_PORTRAIT_FILES: Record<Gender, Partial<Record<LifeStage, string>>> = {
+const GENDER_PORTRAIT_FILES: Record<Gender, Record<LifeStage, string>> = {
   male: {
     infant: '/portraits/infant.jpg',
     child: '/portraits/child.jpg',
@@ -68,15 +67,37 @@ const GENDER_PORTRAIT_FILES: Record<Gender, Partial<Record<LifeStage, string>>> 
   },
   female: {
     infant: '/portraits/infant.jpg',
+    child: '/portraits/female-child.jpg',
+    teen: '/portraits/female-adult.jpg',
+    adult: '/portraits/female-adult.jpg',
+    elder: '/portraits/female-adult.jpg',
   },
   nonbinary: {
     infant: '/portraits/infant.jpg',
+    child: '/portraits/child.jpg',
+    teen: '/portraits/teen.jpg',
+    adult: '/portraits/adult.jpg',
+    elder: '/portraits/elder.jpg',
   },
 };
 
-function resolvePortraitSrc(stage: LifeStage, gender: Gender): string | null {
+function resolvePortraitSrc(stage: LifeStage, gender: Gender): string {
   if (stage === 'infant') return '/portraits/infant.jpg';
-  return GENDER_PORTRAIT_FILES[gender]?.[stage] ?? null;
+  return GENDER_PORTRAIT_FILES[gender][stage];
+}
+
+function getPortraitGrade(stage: LifeStage, gender: Gender, isCrisis: boolean): string {
+  if (isCrisis) return 'saturate-[0.55] contrast-[1.18] brightness-[0.85]';
+  if (gender === 'female' && stage === 'teen') {
+    return 'contrast-[1.08] saturate-[1.16] brightness-[1.03] hue-rotate-[-6deg]';
+  }
+  if (gender === 'female' && stage === 'elder') {
+    return 'contrast-[1.06] saturate-[0.76] sepia-[0.18] brightness-[0.98]';
+  }
+  if (gender === 'nonbinary') {
+    return 'contrast-[1.1] saturate-[1.18] brightness-[1.02]';
+  }
+  return 'contrast-[1.08] saturate-[1.14] brightness-[1.01]';
 }
 
 const STAGE_PALETTE: Record<
@@ -423,17 +444,19 @@ const AgingPortrait: React.FC<AgingPortraitProps> = ({ character, size = 'sm' })
       {showImage && portraitSrc ? (
         <AnimatePresence mode="wait">
           <motion.img
-            key={portraitSrc}
+            key={`${portraitSrc}-${stage}-${character.gender}`}
             src={portraitSrc}
             alt={`${character.name} (${style.label})`}
-            initial={{ opacity: 0, scale: 1.06 }}
-            animate={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0, scale: 1.08, filter: 'blur(3px)' }}
+            animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.45, ease: 'easeOut' }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             onError={() => setFailedSrc(portraitSrc)}
-            className={`h-full w-full object-cover object-center transition-all duration-500 ${
-              isCrisis ? 'saturate-75 contrast-110' : ''
-            }`}
+            className={`portrait-breathe h-full w-full object-cover object-top transition-all duration-700 ${getPortraitGrade(
+              stage,
+              character.gender,
+              isCrisis,
+            )}`}
           />
         </AnimatePresence>
       ) : (
@@ -455,11 +478,18 @@ const AgingPortrait: React.FC<AgingPortraitProps> = ({ character, size = 'sm' })
         </AnimatePresence>
       )}
 
-      {/* Subtle inner rim + crisis vignette */}
+      {/* 2027 Optical inner rim, top specular sheen + crisis vignette */}
       <div
-        className={`pointer-events-none absolute inset-0 ring-1 ring-inset ${
-          isCrisis ? 'bg-red-500/20 ring-red-400/50' : 'ring-white/15'
+        className={`pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ${
+          isCrisis
+            ? 'bg-red-500/20 ring-red-400/60'
+            : 'ring-white/25'
         }`}
+        style={{
+          background: isCrisis
+            ? undefined
+            : 'linear-gradient(155deg, rgba(255,255,255,0.22) 0%, transparent 38%, rgba(0,0,0,0.22) 100%)',
+        }}
       />
     </div>
   );

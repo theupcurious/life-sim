@@ -140,10 +140,21 @@
     background-size: 10px 2px;
   }
   
-  /* Info Panel (Glassmorphism) */
+  /* Info Panel (2027 Liquid Glassmorphism) */
   .info-panel {
-    @apply rounded-2xl border border-white/15 backdrop-blur-xl bg-zinc-950/65 p-4 md:p-5;
-    box-shadow: 0 16px 48px 0 rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    @apply rounded-2xl border border-white/[0.16] p-4 md:p-5 relative;
+    background: linear-gradient(
+      165deg,
+      rgba(16, 17, 24, 0.72) 0%,
+      rgba(9, 10, 15, 0.78) 55%,
+      rgba(6, 7, 11, 0.84) 100%
+    );
+    backdrop-filter: blur(28px) saturate(145%);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    box-shadow:
+      0 24px 64px -12px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+      0 1px 0 0 rgba(255, 255, 255, 0.18) inset;
   }
   
   /* Stats Display */
@@ -165,45 +176,75 @@
   
   /* Glow Effects */
   .glow-amber {
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.5);
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.52);
   }
   
   .glow-text {
-    text-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+    text-shadow: 0 0 14px rgba(251, 191, 36, 0.75);
   }
   
   /* Button Styles */
   .game-button {
-    @apply rounded-xl px-6 py-3 border border-white/20 bg-white/5 text-white tracking-widest text-sm font-medium backdrop-blur-sm relative overflow-hidden;
+    @apply rounded-xl px-6 py-3 border border-white/20 bg-white/[0.06] text-white tracking-widest text-sm font-medium relative overflow-hidden;
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     @apply transition-all duration-300;
   }
   
   .game-button::after {
     content: '';
-    @apply absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent;
-    transform: translateX(-100%);
-    transition: transform 0.5s ease;
+    @apply absolute inset-0 bg-gradient-to-r from-transparent via-white/15 to-transparent;
+    transform: translateX(-110%);
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .game-button:hover {
-    @apply bg-amber-400/20 border-amber-400/80 text-amber-300;
-    box-shadow: 0 0 20px rgba(251, 191, 36, 0.2);
+    @apply bg-amber-400/20 border-amber-400/80 text-amber-200;
+    box-shadow: 0 10px 28px rgba(251, 191, 36, 0.22), inset 0 1px 0 rgba(254, 240, 138, 0.35);
+    transform: translateY(-1px);
   }
 
   .game-button:hover::after {
-    transform: translateX(100%);
+    transform: translateX(110%);
+  }
+
+  .game-button:active {
+    transform: translateY(0) scale(0.99);
   }
   
   /* Choice Buttons */
   .choice-button {
-    @apply w-full rounded-xl p-4 border border-white/10 bg-black/45 backdrop-blur-md text-left relative overflow-hidden;
+    @apply w-full rounded-xl p-4 border border-white/[0.12] text-left relative overflow-hidden;
+    background: linear-gradient(135deg, rgba(18, 20, 28, 0.68) 0%, rgba(10, 11, 16, 0.78) 100%);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     @apply transition-all duration-300;
+  }
+
+  .choice-button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 20%, rgba(251, 191, 36, 0.1) 50%, transparent 80%);
+    transform: translateX(-100%);
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
   }
   
   .choice-button:hover {
-    @apply border-amber-400/50 bg-amber-400/10;
-    box-shadow: 0 4px 20px rgba(251, 191, 36, 0.15), inset 4px 0 0 rgba(251, 191, 36, 0.55);
+    @apply border-amber-400/60;
+    background: linear-gradient(135deg, rgba(42, 32, 14, 0.62) 0%, rgba(16, 14, 12, 0.82) 100%);
+    box-shadow:
+      0 10px 30px rgba(251, 191, 36, 0.18),
+      inset 3px 0 0 rgba(251, 191, 36, 0.85),
+      inset 0 1px 0 rgba(254, 240, 138, 0.22);
     transform: translateX(4px);
+  }
+
+  .choice-button:hover::before {
+    transform: translateX(100%);
   }
   
   /* Relive Mode */
@@ -260,8 +301,24 @@
   }
   
   .glass-panel {
-    @apply rounded-2xl bg-zinc-950/55 backdrop-blur-xl border border-white/15;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    @apply rounded-2xl border border-white/[0.16] relative;
+    background: linear-gradient(
+      165deg,
+      rgba(16, 17, 24, 0.64) 0%,
+      rgba(8, 9, 14, 0.72) 100%
+    );
+    backdrop-filter: blur(26px) saturate(145%);
+    -webkit-backdrop-filter: blur(26px) saturate(145%);
+    box-shadow:
+      0 24px 60px -12px rgba(0, 0, 0, 0.65),
+      0 1px 0 0 rgba(255, 255, 255, 0.16) inset;
+  }
+
+  .film-grain-overlay {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 180px 180px;
+    mix-blend-mode: overlay;
   }
 
   .mesh-bg {
@@ -348,6 +405,24 @@
 
 .scene-ken-burns {
   animation: scene-ken-burns 26s ease-in-out infinite;
+}
+
+@keyframes portrait-breathe {
+  0%, 100% { transform: scale(1.0) translate3d(0, 0, 0); }
+  50% { transform: scale(1.04) translate3d(0, -1%, 0); }
+}
+
+.portrait-breathe {
+  animation: portrait-breathe 7.5s ease-in-out infinite;
+}
+
+@keyframes sunbeam-pulse {
+  0%, 100% { opacity: 0.35; transform: translate3d(0, 0, 0) scale(1); }
+  50% { opacity: 0.62; transform: translate3d(1.5%, -1%, 0) scale(1.03); }
+}
+
+.sunbeam-pulse {
+  animation: sunbeam-pulse 9s ease-in-out infinite;
 }
 
 /* Selection styling */

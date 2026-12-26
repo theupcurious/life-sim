@@ -300,8 +300,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
   const tracePill = arcs[0] ?? tags[0] ?? currentNode.category;
   const isMobileChoicesOpen = mobileChoicesNodeId === currentNode.id;
   const sceneHeight = isDecisionNode
-    ? 'clamp(112px, 18vh, 175px)'
-    : 'clamp(155px, 25vh, 240px)';
+    ? 'clamp(132px, 20vh, 200px)'
+    : 'clamp(172px, 27vh, 268px)';
   const activeDelta = lastStatDelta && lastStatDelta.nodeId === currentNode.id ? lastStatDelta : null;
   const triedSet = new Set(triedChoiceIds);
   const metCast = cast.filter((m) => m.status !== 'unmet');
@@ -435,19 +435,23 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
         {/* Age timeline bar */}
         <div className={`mt-2 ${isDecisionNode ? 'hidden sm:block' : ''}`}>
-          <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-[0.22em] text-zinc-600">
+          <div className="mb-1 flex items-center justify-between text-[9px] uppercase tracking-[0.22em] text-zinc-500">
             <span>Birth</span>
-            <span>Age {character.age}</span>
+            <span className="font-mono-meta text-amber-300/80">Age {character.age}</span>
           </div>
-          <div className="relative w-full h-1 bg-zinc-800">
+          <div className="relative w-full h-1.5 rounded-full bg-white/[0.08] overflow-visible">
             <div
-              className="absolute left-0 top-0 h-full bg-amber-400 transition-all duration-700"
+              className="absolute left-0 top-0 h-full rounded-full bg-gradient-to-r from-cyan-400 via-amber-300 to-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.55)] transition-all duration-700"
               style={{ width: `${agePercent}%` }}
+            />
+            <div
+              className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-amber-100 bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.9)] transition-all duration-700"
+              style={{ left: `${agePercent}%` }}
             />
             {[20, 40, 60, 80].map(tick => (
               <div
                 key={tick}
-                className="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-zinc-600"
+                className="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-white/25"
                 style={{ left: `${(tick / 90) * 100}%` }}
               />
             ))}
@@ -455,19 +459,31 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
         </div>
 
         {/* Stats with animated deltas and low-stat crisis warnings */}
-        <div className="mt-2 flex flex-wrap gap-3">
-          <div className={`flex items-center gap-1 ${character.health <= 1 ? 'animate-pulse' : ''}`}>
-            <span className={`text-[10px] mr-0.5 uppercase ${character.health <= 1 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Health</span>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+            character.health <= 1
+              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+              : 'border-white/10 bg-white/[0.04]'
+          }`}>
+            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.health <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Health</span>
             {renderHearts()}
             <StatDeltaBadge value={activeDelta?.health} nodeKey={`h-${currentNode.id}`} />
           </div>
-          <div className={`flex items-center gap-1 ${character.money === 0 && character.age >= 16 ? 'animate-pulse' : ''}`}>
-            <span className={`text-[10px] mr-0.5 uppercase ${character.money === 0 && character.age >= 16 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Wealth</span>
+          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+            character.money === 0 && character.age >= 16
+              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+              : 'border-white/10 bg-white/[0.04]'
+          }`}>
+            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.money === 0 && character.age >= 16 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Wealth</span>
             {renderMoney()}
             <StatDeltaBadge value={activeDelta?.money} nodeKey={`m-${currentNode.id}`} />
           </div>
-          <div className={`flex items-center gap-1 ${character.happiness <= 1 ? 'animate-pulse' : ''}`}>
-            <span className={`text-[10px] mr-0.5 uppercase ${character.happiness <= 1 ? 'text-red-400 font-bold' : 'text-zinc-500'}`}>Happy</span>
+          <div className={`flex items-center gap-1 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all ${
+            character.happiness <= 1
+              ? 'animate-pulse border-red-400/50 bg-red-950/40 shadow-[0_0_14px_rgba(248,113,113,0.28)]'
+              : 'border-white/10 bg-white/[0.04]'
+          }`}>
+            <span className={`font-mono-meta text-[9px] mr-0.5 uppercase tracking-wider ${character.happiness <= 1 ? 'text-red-300 font-bold' : 'text-zinc-400'}`}>Happy</span>
             {renderHappiness()}
             <StatDeltaBadge value={activeDelta?.happiness} nodeKey={`hp-${currentNode.id}`} />
           </div>
@@ -483,8 +499,8 @@ const InfoPanel: React.FC<InfoPanelProps> = ({
 
       {/* Cinematic Illustrated Scene Stage */}
       <div
-        className="shrink-0 mb-2.5 flex w-full justify-center overflow-hidden rounded-xl border border-white/20 bg-zinc-950 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
-        style={{ minHeight: isDecisionNode ? '110px' : '150px', height: sceneHeight }}
+        className="shrink-0 mb-2.5 flex w-full justify-center overflow-hidden rounded-2xl border border-white/20 bg-zinc-950 shadow-[0_14px_38px_rgba(0,0,0,0.68),0_0_0_1px_rgba(255,255,255,0.06)_inset]"
+        style={{ minHeight: isDecisionNode ? '128px' : '168px', height: sceneHeight }}
       >
         <SceneStage
           node={currentNode}

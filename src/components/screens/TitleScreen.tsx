@@ -133,16 +133,24 @@ const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.7 }}
-            className="text-center mb-3"
+            className="text-center mb-3 relative"
           >
             <h1
-              className="font-display leading-none tracking-tight select-none drop-shadow-[0_0_40px_rgba(251,191,36,0.28)]"
+              className="font-display leading-none tracking-tight select-none drop-shadow-[0_0_48px_rgba(251,191,36,0.42)]"
               style={{
-                fontSize: 'clamp(80px, 15vw, 132px)',
+                fontSize: 'clamp(88px, 16vw, 144px)',
                 fontWeight: 900,
               }}
             >
-              <span style={{ color: '#fbbf24' }}>IF</span>
+              <span
+                className="bg-clip-text text-transparent"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(180deg, #fef9c3 0%, #fbbf24 48%, #d97706 100%)',
+                }}
+              >
+                IF
+              </span>
             </h1>
           </motion.div>
 

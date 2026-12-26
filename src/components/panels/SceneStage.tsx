@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { StoryNode } from '@/types/game';
 import { getCityProfile } from '@/data/cityProfiles';
-import CitySkyline from './CitySkyline';
+import { CITY_VISTA_FILES, getCityVisualSignature } from '@/data/cityArtwork';
+import AtmosphericCanvas from '@/components/visuals/AtmosphericCanvas';
 import ScenePixelArt from './ScenePixelArt';
 
 interface SceneStageProps {
@@ -21,9 +22,6 @@ type SceneArtworkKey =
   | 'family'
   | 'travel'
   | 'reflection';
-
-// Populate with '/scenes/city-<slug>.jpg' once custom painted city vistas exist on disk.
-const CITY_SCENE_FILES: Partial<Record<string, string>> = {};
 
 function resolveSceneArtwork(node: StoryNode): SceneArtworkKey {
   const id = node.id.toLowerCase();
@@ -68,16 +66,18 @@ function isCityEstablishingNode(node: StoryNode, artKey: SceneArtworkKey): boole
   );
 }
 
-const SCENE_ATMOSPHERE: Record<SceneArtworkKey, string> = {
-  childhood: 'from-amber-300/10 via-transparent to-black/75',
-  education: 'from-amber-400/10 via-transparent to-black/75',
-  career: 'from-indigo-400/10 via-transparent to-black/80',
-  creative: 'from-fuchsia-400/10 via-transparent to-black/75',
-  relationship: 'from-rose-400/15 via-transparent to-black/75',
-  family: 'from-orange-300/15 via-transparent to-black/75',
-  travel: 'from-cyan-400/15 via-transparent to-black/75',
-  reflection: 'from-amber-400/15 via-transparent to-black/80',
+const SCENE_LUT_CLASS: Record<SceneArtworkKey, string> = {
+  childhood: 'contrast-[1.14] saturate-[1.26] brightness-[0.98]',
+  education: 'contrast-[1.15] saturate-[1.28] brightness-[0.96]',
+  career: 'contrast-[1.06] saturate-[1.12] brightness-[0.97]',
+  creative: 'contrast-[1.06] saturate-[1.14] brightness-[0.97]',
+  relationship: 'contrast-[1.14] saturate-[1.24] brightness-[0.96]',
+  family: 'contrast-[1.06] saturate-[1.12] brightness-[0.97]',
+  travel: 'contrast-[1.06] saturate-[1.12] brightness-[0.98]',
+  reflection: 'contrast-[1.15] saturate-[1.26] brightness-[0.95]',
 };
+
+const SUNLIT_SCENES = new Set<SceneArtworkKey>(['childhood', 'education', 'travel', 'reflection']);
 
 const SceneStage: React.FC<SceneStageProps> = ({
   node,
@@ -88,129 +88,187 @@ const SceneStage: React.FC<SceneStageProps> = ({
   const artKey = resolveSceneArtwork(node);
   const activeCity = location || birthplace || 'Tokyo';
   const cityProfile = getCityProfile(activeCity);
+  const citySig = getCityVisualSignature(activeCity);
   const establishing = isCityEstablishingNode(node, artKey);
-  const customCitySrc = establishing ? CITY_SCENE_FILES[activeCity] : undefined;
-  const src = customCitySrc ?? `/scenes/${artKey}.jpg`;
 
   const [failedKeys, setFailedKeys] = useState<Record<string, boolean>>({});
-  const cacheKey = customCitySrc ? `city:${activeCity}` : artKey;
-  const hasFailed = Boolean(failedKeys[cacheKey]);
+  const [tilt, setTilt] = useState({ x: 0, y: 0, spotX: 50, spotY: 50, active: false });
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
-  if (hasFailed) {
+  const customCitySrc =
+    establishing && activeCity in CITY_VISTA_FILES
+      ? CITY_VISTA_FILES[activeCity as keyof typeof CITY_VISTA_FILES]
+      : undefined;
+
+  const cityCacheKey = `city:${activeCity}`;
+  const useCityVista = Boolean(customCitySrc && !failedKeys[cityCacheKey]);
+  const src = useCityVista && customCitySrc ? customCitySrc : `/scenes/${artKey}.jpg`;
+  const cacheKey = useCityVista ? cityCacheKey : artKey;
+  const bothFailed = Boolean(failedKeys[artKey]) && (!customCitySrc || Boolean(failedKeys[cityCacheKey]));
+
+  if (bothFailed) {
     return <ScenePixelArt node={node} birthplace={birthplace} />;
   }
 
   const relocated = Boolean(location && birthplace && location !== birthplace);
-  const citySlug = activeCity.toLowerCase().replace(/\s+/g, '-');
-  const showNightWindows = !isCrisis && (node.age >= 18 || establishing);
+  const isNightScene = isCrisis || node.age >= 28 || artKey === 'career';
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    setTilt({
+      x: nx,
+      y: ny,
+      spotX: ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+      spotY: ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+      active: true,
+    });
+  };
+
+  const handlePointerLeave = () => {
+    setTilt((prev) => ({ ...prev, x: 0, y: 0, active: false }));
+  };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-zinc-950 select-none">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${cacheKey}-${node.id}-${activeCity}`}
-          initial={{ opacity: 0, scale: 1.07 }}
-          animate={{ opacity: 1, scale: 1.0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute inset-0"
-        >
-          <img
-            src={src}
-            alt={`${establishing ? activeCity : artKey} scene`}
-            onError={() => setFailedKeys((prev) => ({ ...prev, [cacheKey]: true }))}
-            className={`scene-ken-burns h-full w-full object-cover object-center ${
-              isCrisis ? 'saturate-50 contrast-110 brightness-75' : 'brightness-95'
-            }`}
-          />
-        </motion.div>
-      </AnimatePresence>
+    <div
+      ref={containerRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className="group relative h-full w-full overflow-hidden bg-zinc-950 select-none"
+    >
+      {/* Parallax Painted Artwork Layer */}
+      <div
+        className="absolute -inset-3 transition-transform duration-500 ease-out will-change-transform"
+        style={{
+          transform: `translate3d(${-tilt.x * 8}px, ${-tilt.y * 5}px, 0) scale(1.04)`,
+        }}
+      >
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${cacheKey}-${node.id}-${activeCity}`}
+            initial={{ opacity: 0, scale: 1.07, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, scale: 1.0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, filter: 'blur(2px)' }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0"
+          >
+            <img
+              src={src}
+              alt={`${useCityVista ? activeCity : artKey} scene`}
+              onError={() => setFailedKeys((prev) => ({ ...prev, [cacheKey]: true }))}
+              className={`scene-ken-burns h-full w-full object-cover object-center transition-all duration-700 ${
+                isCrisis
+                  ? 'saturate-[0.42] contrast-125 brightness-[0.7]'
+                  : useCityVista
+                    ? 'contrast-[1.06] saturate-[1.12] brightness-[0.98]'
+                    : SCENE_LUT_CLASS[artKey]
+              }`}
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
 
-      {/* City-specific atmospheric sky & neon rim grading */}
+      {/* City-specific Atmospheric Color & Rim Light Grade */}
       <div
         className="pointer-events-none absolute inset-0 mix-blend-screen transition-all duration-700"
         style={{
-          opacity: isCrisis ? 0.12 : establishing ? 0.34 : 0.18,
-          background: `radial-gradient(ellipse at 50% 88%, ${cityProfile.palette.neon}44 0%, transparent 65%), linear-gradient(180deg, ${cityProfile.palette.skyTop}66 0%, transparent 55%)`,
+          opacity: isCrisis ? 0.14 : establishing ? 0.36 : 0.22,
+          background: `radial-gradient(ellipse at 50% 92%, ${citySig.primaryGlow} 0%, transparent 65%), linear-gradient(180deg, ${citySig.secondaryGlow} 0%, transparent 55%)`,
         }}
       />
 
-      {/* Base category color grade */}
+      {/* Dynamic Volumetric Sunbeam Bloom for Golden/Sunlit Scenes */}
+      {!isCrisis && SUNLIT_SCENES.has(artKey) && !useCityVista && (
+        <div
+          className="sunbeam-pulse pointer-events-none absolute inset-0 mix-blend-screen"
+          style={{
+            background:
+              'linear-gradient(122deg, rgba(254, 240, 138, 0.24) 0%, rgba(251, 191, 36, 0.08) 28%, transparent 56%, rgba(251, 146, 60, 0.14) 82%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {/* Cinematic Scrim for Rich Depth & Crisp Floating HUD */}
       <div
         className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${
-          isCrisis ? 'from-red-950/45 via-transparent to-black/85' : SCENE_ATMOSPHERE[artKey]
+          isCrisis
+            ? 'from-red-950/55 via-black/15 to-black/88'
+            : 'from-black/15 via-transparent to-black/78'
         }`}
       />
 
-      {/* City-specific architectural skyline layer */}
-      {!customCitySrc && (
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 transition-opacity duration-700"
-          style={{
-            height: establishing ? '68%' : '38%',
-            opacity: establishing ? (isCrisis ? 0.45 : 0.72) : 0.24,
-          }}
-        >
-          <svg
-            viewBox="0 0 96 54"
-            preserveAspectRatio="xMidYMax slice"
-            className="h-full w-full"
-          >
-            <defs>
-              <pattern
-                id="stage-night-windows"
-                width="4"
-                height="5"
-                patternUnits="userSpaceOnUse"
-              >
-                <rect x="0.8" y="1" width="1.1" height="1.3" fill="#fde68a" opacity="0.6" />
-                <rect x="2.4" y="2.8" width="0.9" height="1.1" fill={cityProfile.palette.neon} opacity="0.45" />
-              </pattern>
-            </defs>
-            <CitySkyline
-              city={activeCity}
-              foregroundColor={cityProfile.palette.skylineDark}
-              backgroundColor={cityProfile.palette.skylineLight}
-              isNight={showNightWindows}
-              windowsPatternId="stage-night-windows"
-              maskIdSuffix={`stage-${citySlug}`}
-            />
-            <rect x="0" y="45.8" width="96" height="9" fill="#060609" />
-          </svg>
-        </div>
-      )}
-
-      {/* Cinematic inner vignette */}
+      {/* Top Optical Specular Hairline */}
       <div
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px"
         style={{
-          boxShadow: 'inset 0 0 38px rgba(0,0,0,0.68)',
+          background:
+            'linear-gradient(90deg, transparent 5%, rgba(255,255,255,0.32) 50%, transparent 95%)',
         }}
       />
 
-      {/* Cinematic lower location & era caption */}
-      <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
+      {/* Real-time Canvas Micro-Atmosphere (Rain, Petals, Bokeh, Light Shafts) */}
+      <div className="pointer-events-none absolute inset-0">
+        <AtmosphericCanvas
+          city={activeCity}
+          weather={isCrisis ? 'crisis' : 'clear'}
+          isNight={isNightScene}
+          mode="stage"
+          pointerOffset={{ x: tilt.x, y: tilt.y }}
+        />
+      </div>
+
+      {/* Interactive Optical Specular Sheen following cursor */}
+      <div
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: tilt.active ? 0.35 : 0,
+          background: `radial-gradient(circle 220px at ${tilt.spotX}% ${tilt.spotY}%, rgba(255,255,255,0.22) 0%, transparent 70%)`,
+          mixBlendMode: 'overlay',
+        }}
+      />
+
+      {/* Cinematic Inner Frame & Subtle Letterbox Vignette */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          boxShadow: 'inset 0 0 42px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,255,255,0.18)',
+        }}
+      />
+
+      {/* Subtle Filmic Grain */}
+      <div className="film-grain-overlay pointer-events-none absolute inset-0 opacity-[0.04]" />
+
+      {/* Cinematic Lower Location & Era Caption */}
+      <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-end justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="font-mono-meta inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/60 backdrop-blur-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em] text-amber-200">
+          <span className="font-mono-meta inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-zinc-950/60 backdrop-blur-xl px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em] text-amber-100 shadow-[0_6px_18px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.18)]">
             <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: cityProfile.palette.neon }}
+              className="h-1.5 w-1.5 rounded-full shadow-[0_0_8px_currentColor]"
+              style={{
+                backgroundColor: cityProfile.palette.neon,
+                color: cityProfile.palette.neon,
+              }}
             />
             {activeCity}
-            <span className="hidden sm:inline text-zinc-400 font-normal">
-              · {cityProfile.country}
-            </span>
+            {cityProfile.country !== activeCity && (
+              <span className="hidden sm:inline text-zinc-400 font-normal">
+                · {cityProfile.country}
+              </span>
+            )}
           </span>
           {relocated && (
-            <span className="font-mono-meta hidden sm:inline rounded-lg border border-cyan-400/35 bg-cyan-950/65 backdrop-blur-md px-2 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-300">
+            <span className="font-mono-meta hidden sm:inline rounded-full border border-cyan-400/35 bg-cyan-950/65 backdrop-blur-xl px-2.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-cyan-200 shadow-[0_6px_18px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(103,232,249,0.22)]">
               Relocated
             </span>
           )}
-          <span className="font-mono-meta hidden md:inline rounded-lg border border-white/15 bg-black/50 backdrop-blur-md px-2 py-0.5 text-[9px] uppercase tracking-[0.18em] text-zinc-300">
+          <span className="font-mono-meta hidden md:inline rounded-full border border-white/15 bg-zinc-950/50 backdrop-blur-xl px-2.5 py-0.5 text-[9px] uppercase tracking-[0.18em] text-zinc-200 shadow-[0_6px_18px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]">
             {node.category}
           </span>
         </div>
-        <span className="font-mono-meta rounded-lg border border-white/15 bg-black/60 backdrop-blur-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-200">
+        <span className="font-mono-meta rounded-full border border-white/20 bg-zinc-950/60 backdrop-blur-xl px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-100 shadow-[0_6px_18px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.18)]">
           {node.year} · Age {node.age}
         </span>
       </div>
