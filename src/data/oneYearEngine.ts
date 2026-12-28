@@ -1175,6 +1175,31 @@ export function getLateMonthChapter(
   }
 }
 
+/** What one matching strength or track is worth: better odds on a roll, or less effort on a sure thing. */
+export const SYNERGY_ODDS_BONUS = 8;
+export const SYNERGY_ENERGY_BONUS = 4;
+
+export interface ChoiceSynergy {
+  matches: number;
+  oddsBonus: number;
+  energyBonus: number;
+}
+
+export function getChoiceSynergy(
+  choice: MonthlyChoice,
+  player: Pick<OneYearPlayer, 'track' | 'traits'>,
+): ChoiceSynergy {
+  const matches =
+    (choice.synergyTrack === player.track ? 1 : 0) +
+    (choice.synergyTrait && player.traits.includes(choice.synergyTrait) ? 1 : 0);
+  const isRoll = choice.riskChance !== undefined;
+  return {
+    matches,
+    oddsBonus: isRoll ? matches * SYNERGY_ODDS_BONUS : 0,
+    energyBonus: isRoll ? 0 : matches * SYNERGY_ENERGY_BONUS,
+  };
+}
+
 export interface YearGoalProgress {
   goalLabel: string;
   stages: Array<{ title: string; hint: string; completed: boolean }>;

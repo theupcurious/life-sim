@@ -25,6 +25,7 @@ import {
   CITY_LIVING_CONFIGS,
   MONTH_META,
   evaluateYearGoal,
+  getChoiceSynergy,
   type MonthlyChoice,
 } from '@/data/oneYearEngine';
 import { CITY_PROFILES } from '@/data/cityProfiles';
@@ -630,10 +631,7 @@ const YearGameScreen: React.FC = () => {
             {chapter.choices.map((choice, idx) => {
               const locked = Boolean(choice.requiresCash && player.cash < choice.requiresCash);
               const odds = !locked ? computeChoiceOdds(choice, player, prepBonus) : null;
-              const hasSynergy =
-                !locked &&
-                (choice.synergyTrack === player.track ||
-                  (choice.synergyTrait && player.traits.includes(choice.synergyTrait)));
+              const synergy = getChoiceSynergy(choice, player);
               const isHovered = hoveredCardId === choice.id;
               const angle = getFanAngle(idx, chapter.choices.length);
               const chips = renderEffectsChips(choice);
@@ -707,9 +705,12 @@ const YearGameScreen: React.FC = () => {
                   </div>
 
                   <div className="mt-3.5 flex flex-wrap gap-1.5 border-t border-white/10 pt-2.5">
-                    {hasSynergy && (
-                      <span className="font-mono-meta rounded-md border border-fuchsia-400/45 bg-fuchsia-400/18 px-1.5 py-0.5 text-[9px] font-bold uppercase text-fuchsia-200">
-                        ✦ Synergy
+                    {!locked && synergy.matches > 0 && (
+                      <span
+                        title="This card suits your role or strengths"
+                        className="font-mono-meta rounded-md border border-fuchsia-400/45 bg-fuchsia-400/18 px-1.5 py-0.5 text-[9px] font-bold uppercase text-fuchsia-200"
+                      >
+                        ✦ Synergy {synergy.oddsBonus > 0 ? `+${synergy.oddsBonus}%` : `+${synergy.energyBonus} Energy`}
                       </span>
                     )}
                     {locked && choice.requiresCash && (
