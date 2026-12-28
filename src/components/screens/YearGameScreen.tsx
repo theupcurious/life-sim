@@ -64,10 +64,16 @@ const TypewriterLine: React.FC<{ text: string; speed: number; skipped: boolean }
   }, [text, speed, skipped]);
 
   const done = skipped || speed <= 0 || count >= text.length;
+  if (done) return <span>{text}</span>;
+
+  // The untyped remainder is laid out invisibly so the cards below don't move while text types in.
   return (
     <span>
-      {done ? text : text.slice(0, count)}
-      {!done && <span className="animate-pulse text-amber-300">|</span>}
+      {text.slice(0, count)}
+      <span className="relative">
+        <span className="absolute left-0 top-0 animate-pulse leading-none text-amber-300">|</span>
+      </span>
+      <span className="invisible">{text.slice(count)}</span>
     </span>
   );
 };
@@ -111,6 +117,7 @@ const YearGameScreen: React.FC = () => {
   const [showRewindFlash, setShowRewindFlash] = useState(false);
   const [actCard, setActCard] = useState<ActCardPayload | null>(null);
   const lastSeasonRef = useRef<string | null>(null);
+  const storyScrollRef = useRef<HTMLElement | null>(null);
 
   const chapter = getCurrentChapter();
   const meta = MONTH_META[month - 1];
@@ -159,10 +166,17 @@ const YearGameScreen: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [rewindFlashAt]);
 
+  // Each new chapter starts at the top of its story, even if the last card was tapped after scrolling down
+  useEffect(() => {
+    storyScrollRef.current?.scrollTo({ top: 0 });
+  }, [month, half, rewindFlashAt]);
+
   // Keyboard shortcuts A-C / 1-3 for quick choice selection
   useEffect(() => {
     if (pendingRoll || actCard) return;
     const onKey = (e: KeyboardEvent) => {
+      // Leave browser shortcuts (Ctrl/Cmd/Alt + key) alone, and don't let a held key pick again
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const k = e.key.toLowerCase();
       const idx = ['a', 'b', 'c', 'd'].indexOf(k);
       const num = ['1', '2', '3', '4'].indexOf(k);
@@ -210,7 +224,7 @@ const YearGameScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-zinc-950 select-none">
+    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-zinc-950 select-none">
       {/* LAYER 0: FULL-BLEED 2027 PAINTED WORLD + SEASONAL ATMOSPHERE */}
       <div className="fixed inset-0 z-0">
         <AnimatePresence mode="wait">
@@ -260,7 +274,7 @@ const YearGameScreen: React.FC = () => {
       </div>
 
       {/* LAYER 1: FLOATING SPATIAL TOP HUD */}
-      <header className="relative z-20 mx-auto flex w-full max-w-[1360px] flex-wrap items-center justify-between gap-2 px-3 pt-[calc(env(safe-area-inset-top,0px)+0.7rem)] sm:px-5">
+      <header className="relative z-20 mx-auto flex w-full shrink-0 max-w-[1360px] flex-wrap items-center justify-between gap-2 px-3 pt-[calc(env(safe-area-inset-top,0px)+0.7rem)] sm:px-5">
         {/* Identity */}
         <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-zinc-950/65 px-3 py-2 backdrop-blur-2xl shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
           <AgingPortrait
@@ -301,10 +315,10 @@ const YearGameScreen: React.FC = () => {
         </div>
 
         {/* Real Crunchy City Stats */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
           <div
             title={`Salary $${player.salary.toLocaleString()}/mo − Rent $${player.rent.toLocaleString()}/mo (${netFlow >= 0 ? '+' : ''}$${netFlow.toLocaleString()}/mo)`}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1 backdrop-blur-xl ${
+            className={`flex items-center gap-1 rounded-full border px-2 py-1 backdrop-blur-xl sm:gap-1.5 sm:px-3 ${
               isLowCash
                 ? 'animate-pulse border-rose-400/65 bg-rose-950/70 text-rose-200'
                 : 'border-emerald-400/35 bg-zinc-950/65 text-emerald-200'
@@ -321,7 +335,7 @@ const YearGameScreen: React.FC = () => {
 
           <div
             title="Energy & Stamina (0-100)"
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 backdrop-blur-xl ${
+            className={`flex items-center gap-1 rounded-full border px-2 py-1 backdrop-blur-xl sm:gap-1.5 sm:px-2.5 ${
               isLowEnergy
                 ? 'animate-pulse border-rose-400/65 bg-rose-950/70'
                 : 'border-white/15 bg-zinc-950/65'
@@ -334,7 +348,7 @@ const YearGameScreen: React.FC = () => {
 
           <div
             title="Career Momentum (0-100)"
-            className="flex items-center gap-1.5 rounded-full border border-white/15 bg-zinc-950/65 px-2.5 py-1 backdrop-blur-xl"
+            className="flex items-center gap-1 rounded-full border border-white/15 bg-zinc-950/65 px-2 py-1 backdrop-blur-xl sm:gap-1.5 sm:px-2.5"
           >
             <Briefcase className="h-3.5 w-3.5 text-amber-300" />
             <span className="font-mono-meta text-xs font-bold text-white tabular-nums">{player.career}</span>
@@ -343,7 +357,7 @@ const YearGameScreen: React.FC = () => {
 
           <div
             title="Local Belonging & Roots (0-100)"
-            className="flex items-center gap-1.5 rounded-full border border-white/15 bg-zinc-950/65 px-2.5 py-1 backdrop-blur-xl"
+            className="flex items-center gap-1 rounded-full border border-white/15 bg-zinc-950/65 px-2 py-1 backdrop-blur-xl sm:gap-1.5 sm:px-2.5"
           >
             <HeartHandshake className="h-3.5 w-3.5 text-fuchsia-300" />
             <span className="font-mono-meta text-xs font-bold text-white tabular-nums">{player.belonging}</span>
@@ -352,7 +366,7 @@ const YearGameScreen: React.FC = () => {
 
           <div
             title="Fate Sparks: spend on a failed Timing Roll to Force Fate (+18%) or Re-Roll"
-            className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-950/55 px-2.5 py-1 text-[10px] font-bold text-amber-200 backdrop-blur-xl"
+            className="font-mono-meta inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-950/55 px-2 py-1 sm:px-2.5 text-[10px] font-bold text-amber-200 backdrop-blur-xl"
           >
             <Sparkles className="h-3 w-3 text-amber-300" />
             {fateSparks}/3
@@ -430,7 +444,7 @@ const YearGameScreen: React.FC = () => {
       </header>
 
       {/* 12-MONTH INTERACTIVE CALENDAR SCRUBBER + GOAL RIBBON */}
-      <div className="relative z-20 mx-auto mt-2 flex w-full max-w-[1360px] flex-col gap-1.5 px-3 sm:px-5">
+      <div className="relative z-20 mx-auto mt-2 flex w-full shrink-0 max-w-[1360px] flex-col gap-1.5 px-3 sm:px-5">
         <div className="grid grid-cols-12 gap-1">
           {MONTH_META.map((m) => {
             const isCurrent = m.month === month;
@@ -487,7 +501,7 @@ const YearGameScreen: React.FC = () => {
       </div>
 
       {/* FLOATING TOASTS (Ledger / Focus / Goal) */}
-      <div className="pointer-events-none fixed top-36 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5 px-4">
+      <div className="pointer-events-none fixed inset-x-0 top-36 z-30 flex flex-col items-center gap-1.5 px-4 text-center">
         <AnimatePresence>
           {ledgerToast && (
             <motion.div
@@ -495,7 +509,7 @@ const YearGameScreen: React.FC = () => {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              className="font-mono-meta rounded-full border border-emerald-400/45 bg-zinc-950/90 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+              className="font-mono-meta rounded-2xl border border-emerald-400/45 bg-zinc-950/90 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
             >
               {ledgerToast}
             </motion.div>
@@ -506,7 +520,7 @@ const YearGameScreen: React.FC = () => {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              className="rounded-full border border-cyan-400/50 bg-cyan-950/90 px-4 py-1.5 text-xs font-semibold text-cyan-100 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+              className="rounded-2xl border border-cyan-400/50 bg-cyan-950/90 px-4 py-1.5 text-xs font-semibold text-cyan-100 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
             >
               ⚡ {toast}
             </motion.div>
@@ -515,8 +529,13 @@ const YearGameScreen: React.FC = () => {
       </div>
 
       {/* LAYER 2: EDITORIAL STORY CARD + WEEKEND FOCUS + 3D FANNED MONTHLY CARDS */}
-      <main className="relative z-10 mx-auto flex h-[calc(100dvh-142px)] w-full max-w-[1220px] flex-col justify-end gap-3 overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-4 sm:px-6">
-        <div className="mx-auto w-full max-w-4xl">
+      {/* Scrolls when the chapter is taller than the space under the header; mt-auto keeps short chapters
+          resting at the bottom without pushing the start of tall ones out of reach (justify-end did). */}
+      <main
+        ref={storyScrollRef}
+        className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1220px] flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-4 sm:px-6"
+      >
+        <div className="mx-auto mt-auto w-full max-w-4xl">
           {/* Story Card */}
           <motion.div
             key={`month-${month}-${half}`}
@@ -745,7 +764,7 @@ const YearGameScreen: React.FC = () => {
             initial={{ opacity: 0, x: 28 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 28 }}
-            className="fixed top-20 right-4 z-40 w-[320px] max-w-[90vw] rounded-2xl border border-cyan-400/35 bg-zinc-950/92 p-4 backdrop-blur-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
+            className="fixed top-20 right-4 z-40 max-h-[calc(100dvh-6rem)] w-[320px] max-w-[90vw] overflow-y-auto rounded-2xl border border-cyan-400/35 bg-zinc-950/92 p-4 backdrop-blur-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
           >
             <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
               <span className="font-mono-meta text-[10px] font-bold uppercase tracking-[0.22em] text-cyan-300">
