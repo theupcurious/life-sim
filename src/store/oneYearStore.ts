@@ -5,10 +5,12 @@ import {
   CAREER_TRACKS,
   CITY_LIVING_CONFIGS,
   MONTH_META,
+  SYNERGY_ODDS_BONUS,
   YEAR_GOALS,
   computeYearScore,
   createCityCast,
   evaluateYearGoal,
+  getChoiceSynergy,
   getLateMonthChapter,
   getMonthChapter,
   getYearEpithet,
@@ -187,9 +189,7 @@ export function computeChoiceOdds(
   prepBonus: number,
 ): number | null {
   if (choice.riskChance === undefined) return null;
-  let chance = choice.riskChance + prepBonus;
-  if (choice.synergyTrack && choice.synergyTrack === player.track) chance += 8;
-  if (choice.synergyTrait && player.traits.includes(choice.synergyTrait)) chance += 8;
+  let chance = choice.riskChance + prepBonus + getChoiceSynergy(choice, player).oddsBonus;
   if (player.energy < 25) chance -= 10;
   if (player.career >= 65) chance += 6;
   return Math.max(20, Math.min(94, chance));
@@ -443,9 +443,9 @@ const useOneYearStore = create<OneYearStore>((set, get) => ({
     if (odds !== null) {
       const modifiers: Array<{ label: string; delta: number }> = [];
       if (state.prepBonus > 0) modifiers.push({ label: 'Weekend Prep', delta: state.prepBonus });
-      if (choice.synergyTrack === state.player.track) modifiers.push({ label: 'Track Synergy', delta: 8 });
+      if (choice.synergyTrack === state.player.track) modifiers.push({ label: 'Track Synergy', delta: SYNERGY_ODDS_BONUS });
       if (choice.synergyTrait && state.player.traits.includes(choice.synergyTrait)) {
-        modifiers.push({ label: `${choice.synergyTrait} Synergy`, delta: 8 });
+        modifiers.push({ label: `${choice.synergyTrait} Synergy`, delta: SYNERGY_ODDS_BONUS });
       }
       if (state.player.energy < 25) modifiers.push({ label: 'Burnout', delta: -10 });
 
@@ -647,7 +647,10 @@ function advanceMonthInternal(
   rollOutcome?: 'critical' | 'success' | 'setback',
 ) {
   const state = get();
-  let { player, cast } = applyEffects(state.player, state.cast, choice.effects);
+  let { player, cast } = applyEffects(state.player, state.cast, {
+    ...choice.effects,
+    energy: (choice.effects.energy ?? 0) + getChoiceSynergy(choice, state.player).energyBonus,
+  });
 
   if (rollOutcome === 'critical' || rollOutcome === 'success') {
     if (choice.successEffects) {

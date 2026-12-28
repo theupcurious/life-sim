@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { RotateCcw, Plane, DollarSign, Briefcase, HeartHandshake, Battery, Users } from 'lucide-react';
+import { RotateCcw, Share2, Plane, DollarSign, Briefcase, HeartHandshake, Battery, Users } from 'lucide-react';
 import useOneYearStore from '@/store/oneYearStore';
 import {
   CAREER_TRACKS,
@@ -10,6 +11,15 @@ import {
 } from '@/data/oneYearEngine';
 import AgingPortrait from '@/components/visuals/AgingPortrait';
 import { sfx } from '@/lib/sound';
+import { createYearShareCard, shareYearCard, type ShareOutcome } from '@/lib/yearShareCard';
+
+const SHARE_LABELS: Record<ShareOutcome | 'idle', string> = {
+  idle: 'Share Your Year',
+  cancelled: 'Share Your Year',
+  shared: 'Shared',
+  copied: 'Picture Copied',
+  saved: 'Picture Saved',
+};
 
 const YearSummaryScreen: React.FC = () => {
   const {
@@ -36,6 +46,45 @@ const YearSummaryScreen: React.FC = () => {
       : endingChoiceId === 'm12-next-city'
         ? `You zipped up one suitcase with a sharper eye and a bolder heart, already scanning flights to your next skyline.`
         : `You boarded the flight home carrying twelve months of rain, late trains, and a version of yourself that didn't exist in January.`;
+
+  const topBond = sortedCast[0];
+  const closestBond = topBond && topBond.bond > 0 ? `${topBond.name}, ${topBond.roleLabel.toLowerCase()}` : null;
+  const goalLine = goalEval.isComplete
+    ? `${goalEval.goalLabel}, goal fulfilled`
+    : `${goalEval.goalLabel}, ${goalEval.completedCount} of ${goalEval.stages.length} stages`;
+
+  // Drawn ahead of the tap, because browsers only allow sharing and copying right after one
+  const [shareCard, setShareCard] = useState<Blob | null>(null);
+  const [shareState, setShareState] = useState<ShareOutcome | 'idle'>('idle');
+  useEffect(() => {
+    let stale = false;
+    void createYearShareCard({
+      player,
+      roleTitle: trackDef.roleTitle,
+      epithet,
+      score,
+      goalLine,
+      endingLine,
+      closestBond,
+    }).then((blob) => {
+      if (!stale) setShareCard(blob);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [player, trackDef.roleTitle, epithet, score, goalLine, endingLine, closestBond]);
+
+  useEffect(() => {
+    if (shareState === 'idle') return;
+    const t = window.setTimeout(() => setShareState('idle'), 2500);
+    return () => window.clearTimeout(t);
+  }, [shareState]);
+
+  const handleShare = async () => {
+    if (!shareCard) return;
+    sfx.click();
+    setShareState(await shareYearCard(shareCard, player.name));
+  };
 
   return (
     <div className="fixed inset-0 overflow-y-auto bg-transparent px-4 py-8">
@@ -146,7 +195,7 @@ const YearSummaryScreen: React.FC = () => {
           <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
             {history.map((h) => (
               <button
-                key={h.month}
+                key={h.monthName}
                 type="button"
                 onClick={() => rewindToMonth(h.month)}
                 className="w-full flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-left hover:border-cyan-400/60 hover:bg-cyan-950/30 transition-all group"
@@ -167,6 +216,18 @@ const YearSummaryScreen: React.FC = () => {
             ))}
           </div>
         </div>
+
+        {/* Share Card */}
+        <button
+          type="button"
+          onClick={handleShare}
+          disabled={!shareCard}
+          aria-live="polite"
+          className="w-full rounded-2xl border border-amber-400/50 bg-black/55 py-3.5 text-xs font-bold uppercase tracking-[0.2em] text-amber-200 backdrop-blur-xl hover:bg-amber-400/15 disabled:opacity-40 transition-all flex items-center justify-center gap-2"
+        >
+          <Share2 className="h-4 w-4" />
+          {SHARE_LABELS[shareState]}
+        </button>
 
         {/* Actions */}
         <div className="flex flex-col sm:flex-row gap-3">
