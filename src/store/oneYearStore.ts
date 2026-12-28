@@ -139,6 +139,25 @@ function saveActiveRun(run: PersistedYearRun | null) {
   }
 }
 
+function toPersistedRun(state: PersistedYearRun): PersistedYearRun {
+  return {
+    month: state.month,
+    half: state.half,
+    player: state.player,
+    cast: state.cast,
+    history: state.history,
+    snapshots: state.snapshots,
+    focusPoints: state.focusPoints,
+    prepBonus: state.prepBonus,
+    fateSparks: state.fateSparks,
+    rewindCharges: state.rewindCharges,
+    leapsWon: state.leapsWon,
+    leapsLost: state.leapsLost,
+    criticals: state.criticals,
+    goalStagesCompleted: state.goalStagesCompleted,
+  };
+}
+
 function applyEffects(
   player: OneYearPlayer,
   cast: LocalCastMember[],
@@ -409,6 +428,7 @@ const useOneYearStore = create<OneYearStore>((set, get) => ({
     sfx.milestone();
     const focusPoints = state.focusPoints - 1;
     set({ player, cast, prepBonus, focusPoints, toast });
+    saveActiveRun(toPersistedRun(get()));
   },
 
   selectMonthlyChoice: (choiceId) => {
@@ -583,7 +603,9 @@ const useOneYearStore = create<OneYearStore>((set, get) => ({
       rewindCharges: fromSummary ? state.rewindCharges : Math.max(0, state.rewindCharges - 1),
       rewindFlashAt: Date.now(),
       toast: `Rewound to ${MONTH_META[snap.month - 1].name} — try a different path`,
+      hasSavedRun: true,
     });
+    saveActiveRun(toPersistedRun(get()));
   },
 
   dismissToast: () => set({ toast: null }),

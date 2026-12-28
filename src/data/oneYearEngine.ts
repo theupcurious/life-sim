@@ -603,7 +603,7 @@ export function getMonthChapter(
         title: 'The Sudden Storm',
         subtitle: 'Every city tests whether you really want to stay',
         sceneKey: 'career',
-        description: `Late August hits hard: an unexpected expense (a landlord dispute, emergency flight, or sudden restructuring) rattles your plans. Everything you've saved and built is put under pressure at once.`,
+        description: `Early August hits hard: an unexpected expense (a landlord dispute, emergency flight, or sudden restructuring) rattles your plans. Everything you've saved and built is put under pressure at once.`,
         castRole: 'roommate',
         castLine: `"Rough week, huh? Look — you don't have to carry this solo. Tell me what you need."`,
         choices: [
@@ -971,7 +971,7 @@ export function getLateMonthChapter(
         title: 'Solstice Night Market',
         subtitle: 'Late June · Electric summer nights',
         sceneKey: 'creative',
-        description: `The longest night of the year turns ${cfg.altNeighborhood} into a glowing street party. Designers, founders, and locals spill out onto the pavement.`,
+        description: `The longest day of the year fades late and turns ${cfg.altNeighborhood} into a glowing street party. Designers, founders, and locals spill out onto the pavement.`,
         castRole: 'spark',
         castLine: `"Six months down, six to go. Make a reckless wish for the second half."`,
         choices: [
