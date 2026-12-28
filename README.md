@@ -1,81 +1,52 @@
-# SOMEONE — A Life Simulation
+# IF: One Year in a Global City
 
-Live a full life in minutes. SOMEONE is a narrative life simulation where you create a character in one of the world's great cities, make pivotal decisions across education, career, love, and family, and watch those choices ripple across a deeply branching lifetime — from birth to death and back again.
+One suitcase, twelve months, nine global cities. IF is a browser game about a year abroad as a young professional: make rent, build a career, find your people, and decide in December whether to stay.
 
 ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Made by Upcurious](https://img.shields.io/badge/by-Upcurious-00ffff)
 
-## How it Works
+## How it works
 
-The game runs across two synchronized panels:
+- **Pick a life:** one of nine cities, one of four roles, two strengths and a goal for the year.
+- **Play 23 chapters:** an early and a late chapter each month, then a final choice in December. Each has three cards, picked by tap or with A to C.
+- **Balance four things:** cash, energy, career and belonging. Salary comes in and rent goes out at the end of each month.
+- **Use your weekends:** two weekend actions a month to prepare, freelance, see people or rest.
+- **Take risks:** some cards roll the dice. A Fate Spark can rescue a miss, and What If? rewinds to an earlier month.
+- **Share the ending:** the Year in Review makes a picture of your year.
 
-- **Flowchart** — a visual map of your life path. Nodes glow cyan as you visit them; taken connections light up so you can see exactly where you've been and what branches remain.
-- **Story panel** — narrative text, character stats (Health / Wealth / Happiness), a responsive pixel-art scene, and decision choices. An age progress bar tracks where you are in the arc of a life.
+Progress is saved in the browser, so a refresh picks up where you left off.
 
-After death, **Relive Mode** unlocks — jump back to any visited node and explore the roads not taken.
-
-## Features
-
-- **7 world cities** — Tokyo, Beijing, Shanghai, New York, San Francisco, Toronto, Singapore, each with unique narrative flavor, city-specific skylines, and cultural nuance.
-- **Era-Specific Events** — Context-aware generation injects unique historical milestones based on your character's birth year and city (e.g., the 90s dot-com boom in SF, or the post-Olympics era in Beijing).
-- **Deeply Branching Paths** — Decisions don't just change stats; they alter the sequence of events. Education, career, and family choices branch into unique mid-phase narrative arcs before reconverging.
-- **Personality-Driven Life Tracking** — Traits automatically assign skills, flavor text descriptions, and even dynamically determine the timing of major life choices like marriage and commitment. 
-- **Stat-gated choices** — some paths require minimum Health, Wealth, or Happiness to unlock, shown with a reason rather than hidden.
-- **Procedural pixel art** — Seeded city skylines with city-specific landmarks rendered in SVG, dynamically adjusting for day/night cycles and weather based on the character's progress.
-- **Life summary** — an obituary-style paragraph synthesized from your actual decisions.
-- **Share card** — capture your character's life as a 1200×630 image, copied to clipboard or downloaded.
-- **Relive Mode** — after death, revisit any node to explore alternate futures.
-
-## Quick Start
+## Run it
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Then open `http://localhost:5173`.
 
-## Scripts
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` | Starts the development server |
+| `npm run build` | Checks types and builds for production |
+| `npm test` | Plays the game's rules from start to finish (Node 22.15 or newer) |
+| `npm run lint` | Runs ESLint |
+| `npm run preview` | Serves the production build locally |
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server |
-| `npm run build` | Type-check and build for production |
-| `npm run preview` | Preview the production build locally |
-| `npm run lint` | Run ESLint |
-
-## Project Structure
+## Where things are
 
 ```
 src/
-├── store/
-│   └── gameStore.ts          # Game state, actions, skill derivation
-├── data/
-│   ├── storyGenerator.ts     # Node generation, era events, branching paths
-│   └── cityProfiles.ts       # City palettes, landmarks, cultural nuance
-├── types/
-│   └── game.ts               # TypeScript types (Character, StoryNode, Choice)
-├── components/
-│   ├── screens/
-│   │   ├── TitleScreen.tsx
-│   │   ├── CharacterCreationScreen.tsx
-│   │   ├── GameScreen.tsx
-│   │   └── SummaryScreen.tsx # Life summary + share card
-│   ├── flowchart/
-│   │   ├── Flowchart.tsx     # Zoom/pan canvas
-│   │   ├── FlowchartNode.tsx # Node shapes + visited/active styling
-│   │   └── ConnectionLines.tsx # Cyan glow on taken paths
-│   └── panels/
-│       ├── InfoPanel.tsx     # Narrative, stats, age bar, choices, responsive flex layout
-│       └── ScenePixelArt.tsx # Procedural city skyline SVG renderer
+├── data/oneYearEngine.ts     # Cities' costs, roles, chapters, cards, goals and scoring
+├── data/cityProfiles.ts      # City details used in the story
+├── store/oneYearStore.ts     # Game state, dice, month-end money, saves and rewinds
+├── lib/yearShareCard.ts      # The share picture
+├── components/screens/       # Title, create, game and ending screens
+├── components/panels/        # Roll result
+└── components/visuals/       # Portraits, backdrops and season cards
+tests/oneYear.test.ts         # Tests for the rules and saves
 ```
 
-## Tech Stack
-
-- **React 19** + TypeScript
-- **Zustand** — game state management
-- **Framer Motion** — screen transitions and UI animation
-- **Tailwind CSS** — utility styling
-- **Vite** — development server and production build
+Built with React, TypeScript, Zustand, Framer Motion, Tailwind CSS and Vite.
 
 ---
 
