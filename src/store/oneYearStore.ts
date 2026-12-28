@@ -22,7 +22,7 @@ import {
   type OneYearPlayer,
   type YearGoalId,
 } from '@/data/oneYearEngine';
-import type { RiskRollResult } from '@/lib/riskEngine';
+import type { RiskRollResult } from '@/types/roll';
 import { setSoundEnabled, sfx } from '@/lib/sound';
 import { musicEngine } from '@/lib/music';
 
@@ -478,8 +478,6 @@ const useOneYearStore = create<OneYearStore>((set, get) => ({
                 ? `Your preparation paid off cleanly in ${state.player.city}.`
                 : 'The odds didn’t break your way this month. Spend a Fate Spark to turn it around, or carry on.',
           modifiers,
-          statDelta: {},
-          nextNodeId: '',
         },
       };
       set({ pendingRoll });
@@ -523,7 +521,6 @@ const useOneYearStore = create<OneYearStore>((set, get) => ({
               : outcome === 'success'
                 ? `The leap paid off in ${state.player.city}.`
                 : 'The needle slipped past the threshold. Spend a Fate Spark to defy fate, or take the hit.',
-          statDelta: {},
         },
       },
     });

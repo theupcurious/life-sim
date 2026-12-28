@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Dices, Sparkles, TrendingDown, CheckCircle2, ArrowRight, RotateCcw, Zap } from 'lucide-react';
-import type { RiskRollResult } from '@/lib/riskEngine';
+import type { RiskRollResult } from '@/types/roll';
 import { sfx } from '@/lib/sound';
 
 interface RiskRollModalProps {
